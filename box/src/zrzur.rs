@@ -149,19 +149,36 @@ enum Fail {
     Offline(String),
 }
 
-/// Zrzur's masquerade name: at most 32 letters
+/// Zrzur's masquerade name: at most 32 letters. The café's name always
+/// stays on: a long player name is shortened instead, so nobody in the café
+/// can pass for a member of the Zrzur server ("Maher" alone)
 fn masquerade_name(name: &str, cafe: &str) -> String {
-    let full = format!("{name} · {cafe}");
-    if full.chars().count() <= 32 {
-        full
+    const MAX: usize = 32;
+    let name = name.trim();
+    let name = if name.is_empty() { "?" } else { name };
+    let cafe: String = cafe.trim().chars().take(MAX / 2).collect();
+    let cafe = if cafe.is_empty() { "Café".to_string() } else { cafe };
+    let room = MAX - " · ".chars().count() - cafe.chars().count();
+    let short: String = if name.chars().count() > room {
+        name.chars().take(room.saturating_sub(1)).collect::<String>() + "…"
     } else {
-        name.chars().take(32).collect()
-    }
+        name.to_string()
+    };
+    format!("{short} · {cafe}")
+}
+
+/// A player's words go to Zrzur as plain text: no mention of a member, a
+/// role or everyone may ping anybody there (a zero-width space breaks them)
+fn plain(text: &str) -> String {
+    text.replace("<@", "<\u{200B}@")
+        .replace("<%", "<\u{200B}%")
+        .replace("@everyone", "@\u{200B}everyone")
+        .replace("@online", "@\u{200B}online")
 }
 
 async fn post(http: &reqwest::Client, c: &Config, channel: &str, name: &str, cafe: &str, text: &str, id: i64) -> std::result::Result<usize, Fail> {
     let url = format!("{}/channels/{}/messages", c.api.trim_end_matches('/'), channel);
-    let body = json!({ "content": text, "masquerade": { "name": masquerade_name(name, cafe) } });
+    let body = json!({ "content": plain(text), "masquerade": { "name": masquerade_name(name, cafe) } });
     let raw = body.to_string();
     let r = http
         .post(&url)
@@ -292,7 +309,22 @@ mod tests {
     fn names_fit_zrzur() {
         assert_eq!(masquerade_name("Sami", "Café Nour"), "Sami · Café Nour");
         let long = masquerade_name("Abdulrahman_Al-Khatib", "The Very Long Gaming Café Name");
-        assert!(long.chars().count() <= 32);
-        assert!(long.starts_with("Abdulrahman"));
+        assert!(long.chars().count() <= 32, "{long}");
+        assert!(long.starts_with("Abd"), "{long}");
+        // the café's name is never dropped
+        let pose = masquerade_name("Maher                                   x", "Nour");
+        assert!(pose.ends_with(" · Nour"), "{pose}");
+        assert!(pose.chars().count() <= 32, "{pose}");
+        assert_eq!(masquerade_name("  ", "Nour"), "? · Nour");
+    }
+
+    #[test]
+    fn words_ping_nobody() {
+        let t = plain("hi <@01M96H6HXQNTQW5GW3WD7AE503> <%01ROLE> @everyone @online");
+        assert!(!t.contains("<@"));
+        assert!(!t.contains("<%"));
+        assert!(!t.contains("@everyone"));
+        assert!(!t.contains("@online"));
+        assert_eq!(plain("just words"), "just words");
     }
 }
