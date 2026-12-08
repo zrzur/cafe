@@ -1,4 +1,4 @@
-; Zrzur Café Server: the café's box as a Windows service (Windows 10/11, 64-bit)
+﻿; Zrzur Café Server: the café's box as a Windows service (Windows 10/11, 64-bit)
 ;
 ; makensis /DVERSION=0.1.0 /DSRC=<folder with zrzur-cafe-box.exe, livekit-server.exe,
 ;          LICENSE, NOTICE, LIVEKIT-LICENSE> /DICON=<icon.ico> /DOUT=<setup.exe> server.nsi

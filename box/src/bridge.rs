@@ -10,8 +10,8 @@
 //! - **Zrzur → café: each person on their own.** Everyone speaking in the
 //!   Zrzur channel joins the café room as their own voice (`zrzur-<id>`, their
 //!   Zrzur name), passed on as it came: no mixing, no second noise filter, at
-//!   the café's voice quality. Players see each one speak and can set each
-//!   one's volume, as for a player in the café.
+//!   the café's voice quality. Players see each one speak, as for a
+//!   player in the café.
 //! - **café → Zrzur: everyone in one clear voice.** The box hears the café
 //!   room (as `zrzur`) and sends its players to Zrzur as the bot's one voice
 //!   (Zrzur Voice plays one voice per person), mixed with headroom and a soft

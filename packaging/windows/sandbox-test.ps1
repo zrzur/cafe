@@ -1,4 +1,4 @@
-# Full install test of both Windows installers on a clean Windows (Windows
+﻿# Full install test of both Windows installers on a clean Windows (Windows
 # Sandbox). Runs by itself at sign-in (sandbox-test.wsb), writes PASS/FAIL
 # lines to report.txt next to it, then closes the sandbox.
 #
@@ -22,7 +22,8 @@ function Web($url, $method = "GET", $body = $null, $headers = @{}, $session = $n
         if ($body) { $p.Body = $body; $p.ContentType = "application/json" }
         if ($session) { $p.WebSession = $session }
         $r = Invoke-WebRequest @p
-        return @{ code = [int]$r.StatusCode; text = $r.Content; raw = $r }
+        $text = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())
+        return @{ code = [int]$r.StatusCode; text = $text; raw = $r }
     } catch {
         $c = 0; if ($_.Exception.Response) { $c = [int]$_.Exception.Response.StatusCode }
         return @{ code = $c; text = "$_" }
@@ -31,16 +32,44 @@ function Web($url, $method = "GET", $body = $null, $headers = @{}, $session = $n
 function Listening($port) { [bool](Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) }
 function WaitFor([scriptblock]$cond, $secs) { for ($i = 0; $i -lt $secs * 2; $i++) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
 
-$server = Get-ChildItem "$T\Zrzur-Cafe-Server-*-windows-setup.exe" | Select-Object -First 1
-$player = Get-ChildItem "$T\Zrzur-Cafe-*-windows-setup.exe" | Where-Object { $_.Name -notlike "*Server*" } | Select-Object -First 1
+# A fresh Windows 11 may have Smart App Control on: it blocks unsigned
+# programs (our setups are not signed yet: see DECISIONS). This throwaway
+# sandbox turns it off for the test, and says so in the report.
+$ci = "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy"
+$sac = (Get-ItemProperty $ci -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+Note "Smart App Control at start: $sac (0 off, 1 on, 2 evaluation)"
+if ($sac -and $sac -ne 0) {
+    Set-ItemProperty $ci -Name VerifiedAndReputablePolicyState -Value 0 -Type DWord
+    & CiTool.exe --refresh --json | Out-Null
+    Note "Smart App Control turned off in the sandbox for the test (unsigned setups)"
+}
+# run the setups from the sandbox's own disk (not the shared folder)
+$local = "$env:TEMP\zc-setups"
+New-Item -ItemType Directory -Force $local | Out-Null
+Copy-Item "$T\Zrzur-Cafe-*-windows-setup.exe" $local -Force
+Get-ChildItem $local | Unblock-File -ErrorAction SilentlyContinue
+$server = Get-ChildItem "$local\Zrzur-Cafe-Server-*-windows-setup.exe" | Select-Object -First 1
+$player = Get-ChildItem "$local\Zrzur-Cafe-*-windows-setup.exe" | Where-Object { $_.Name -notlike "*Server*" } | Select-Object -First 1
+# Start a setup and wait; its exit code (PowerShell 5.1 loses it unless the handle is held)
+function Setup($file, [string[]]$args2) {
+    try {
+        $p = Start-Process $file -ArgumentList $args2 -PassThru -ErrorAction Stop
+        $null = $p.Handle
+        $p.WaitForExit()
+        return $p.ExitCode
+    } catch {
+        Note "could not start $($file): $_"
+        return -1
+    }
+}
 Note "server setup: $($server.Name)  player setup: $($player.Name)"
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 Note "running as administrator: $admin"
 
 # ---------- the server ----------
 $t0 = Get-Date
-$p = Start-Process $server.FullName -ArgumentList "/S" -Wait -PassThru
-Check "server installer ends without error" ($p.ExitCode -eq 0) "exit $($p.ExitCode), $([int]((Get-Date) - $t0).TotalSeconds) s"
+$code = Setup $server.FullName @("/S")
+Check "server installer ends without error" ($code -eq 0) "exit $code, $([int]((Get-Date) - $t0).TotalSeconds) s"
 $dir = "C:\Program Files\Zrzur Cafe Server"
 Check "program files in place" ((Test-Path "$dir\zrzur-cafe-box.exe") -and (Test-Path "$dir\livekit-server.exe") -and (Test-Path "$dir\LIVEKIT-LICENSE") -and (Test-Path "$dir\uninstall.exe"))
 $svc = Get-CimInstance Win32_Service -Filter "Name='ZrzurCafeBox'"
@@ -54,13 +83,20 @@ Check "voice port 7880 listens (LiveKit)" (WaitFor { Listening 7880 } 20)
 Check "owner screen 47802 on this PC only" ((Get-NetTCPConnection -State Listen -LocalPort 47802 -ErrorAction SilentlyContinue).LocalAddress -contains "127.0.0.1")
 $data = "C:\ProgramData\ZrzurCafe"
 Check "café data in ProgramData" (WaitFor { Test-Path "$data\cafe.db" } 10)
-Check "log file written" (Test-Path "$data\box.log") ((Get-Content "$data\box.log" -ErrorAction SilentlyContinue | Select-Object -First 1))
-$acl = (icacls $data) -join " "
-Check "data folder: Local Service may write, users may not" (($acl -match "LOCAL SERVICE:.*\(M\)|S-1-5-19") -and ($acl -notmatch "BUILTIN\\Users")) ($acl -replace "\s+", " ").Substring(0, [Math]::Min(160, $acl.Length))
-$rules = (netsh advfirewall firewall show rule name=all) -join "`n"
-Check "firewall rules for box and voice" (($rules -match "Zrzur Café Server") -and ($rules -match "Zrzur Café Server \(voice\)"))
-$rule = (netsh advfirewall firewall show rule name="Zrzur Café Server" verbose) -join " "
-Check "firewall: café's network only" ($rule -match "LocalSubnet")
+Check "log file written" (Test-Path "$data\box.log") ((Get-Content "$data\box.log" -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -First 1))
+# who may do what, by account SID (names differ per Windows language)
+$aces = (Get-Acl $data).Access | ForEach-Object {
+    $sid = try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { "$($_.IdentityReference)" }
+    [pscustomobject]@{ sid = $sid; rights = "$($_.FileSystemRights)"; type = "$($_.AccessControlType)" }
+}
+$svcWrite = [bool]($aces | Where-Object { $_.sid -eq "S-1-5-19" -and $_.type -eq "Allow" -and $_.rights -match "Modify|FullControl" })
+$usersIn = [bool]($aces | Where-Object { $_.sid -in "S-1-5-32-545", "S-1-5-11", "S-1-1-0" })
+Check "data folder: Local Service may write, users may not" ($svcWrite -and -not $usersIn) (($aces | ForEach-Object { "$($_.sid)=$($_.rights)" }) -join "; ")
+# firewall rules, read through PowerShell (netsh output is not Unicode)
+function Rule($name) { Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue }
+function RuleLocal($name) { [bool](Rule $name | Get-NetFirewallAddressFilter | Where-Object { "$($_.RemoteAddress)" -match "LocalSubnet" }) }
+Check "firewall rules for box and voice" ([bool](Rule "Zrzur Café Server") -and [bool](Rule "Zrzur Café Server (voice)"))
+Check "firewall: café's network only" ((RuleLocal "Zrzur Café Server") -and (RuleLocal "Zrzur Café Server (voice)"))
 Check "start menu: owner panel link" (Test-Path "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Zrzur Café Server\*.lnk")
 
 # finding the box (what a gaming PC does)
@@ -122,14 +158,14 @@ Check "voice up again (owner state)" (WaitFor { ((Web "http://127.0.0.1:47802/ap
 
 # ---------- the player ----------
 $t0 = Get-Date
-$p = Start-Process $player.FullName -ArgumentList "/S", "/BOX=127.0.0.1" -Wait -PassThru
-Check "player installer ends without error" ($p.ExitCode -eq 0) "exit $($p.ExitCode), $([int]((Get-Date) - $t0).TotalSeconds) s"
+$code = Setup $player.FullName @("/S", "/BOX=127.0.0.1")
+Check "player installer ends without error" ($code -eq 0) "exit $code, $([int]((Get-Date) - $t0).TotalSeconds) s"
 $pd = "C:\Program Files\Zrzur Cafe"
 Check "player files in place" ((Test-Path "$pd\zrzur-cafe.exe") -and (Test-Path "$pd\uninstall.exe"))
 Check "player.conf points at the box" ((Get-Content "$pd\player.conf" -ErrorAction SilentlyContinue) -contains "box=127.0.0.1")
 Check "starts with Windows for every user" ((Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).ZrzurCafe -like "*zrzur-cafe.exe*")
 Check "desktop and start menu shortcuts" ((Test-Path "C:\Users\Public\Desktop\Zrzur Café.lnk") -and (Test-Path "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Zrzur Café.lnk"))
-Check "player firewall rule" (((netsh advfirewall firewall show rule name="Zrzur Café (player)") -join " ") -match "LocalSubnet")
+Check "player firewall rule" (RuleLocal "Zrzur Café (player)")
 Check "listed in Apps (uninstall entry)" ([bool](Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ZrzurCafePlayer" -ErrorAction SilentlyContinue))
 Start-Process "$pd\zrzur-cafe.exe"
 Start-Sleep 8
@@ -143,8 +179,8 @@ Check "a second start opens no second window" (@(Get-Process zrzur-cafe -ErrorAc
 
 # ---------- an update keeps everything ----------
 $users = $S.users.Count
-$p = Start-Process $server.FullName -ArgumentList "/S" -Wait -PassThru
-Check "server update installs over itself" ($p.ExitCode -eq 0 -and (WaitFor { (Get-Service ZrzurCafeBox).Status -eq "Running" -and (Listening 47801) } 30))
+$code = Setup $server.FullName @("/S")
+Check "server update installs over itself" ($code -eq 0 -and (WaitFor { (Get-Service ZrzurCafeBox).Status -eq "Running" -and (Listening 47801) } 30))
 $page = Web "http://127.0.0.1:47802/"; $key = if ($page.text -match 'const KEY = "([^"]+)"') { $Matches[1] } else { "" }; $H = @{ "x-owner" = $key }
 $S2 = (Web "http://127.0.0.1:47802/api/state" -headers $H).text | ConvertFrom-Json
 Check "update keeps the café's accounts" ($S2.users.Count -eq $users -and $users -ge 2) "$users before, $($S2.users.Count) after"
@@ -156,7 +192,7 @@ Check "player uninstalls cleanly" (WaitFor { -not (Test-Path "$pd\zrzur-cafe.exe
 Start-Process "$dir\uninstall.exe" -ArgumentList "/S" -Wait
 Check "server uninstalls: service gone" (WaitFor { -not (Get-Service ZrzurCafeBox -ErrorAction SilentlyContinue) } 40)
 Check "server uninstalls: programs and ports gone" (WaitFor { -not (Test-Path "$dir\zrzur-cafe-box.exe") -and -not (Listening 47801) -and -not (Get-Process livekit-server -ErrorAction SilentlyContinue) } 30)
-Check "server uninstalls: firewall rules gone" (-not (((netsh advfirewall firewall show rule name=all) -join "`n") -match "Zrzur Café"))
+Check "server uninstalls: firewall rules gone" (-not (Rule "Zrzur Café Server") -and -not (Rule "Zrzur Café Server (voice)") -and -not (Rule "Zrzur Café (player)"))
 Check "the café's data is kept unless asked" (Test-Path "$data\cafe.db")
 
 Add-Content $report "" -Encoding UTF8

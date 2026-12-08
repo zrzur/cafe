@@ -1,4 +1,4 @@
-; Zrzur Café, the app for the café's gaming PCs (Windows 10/11, 64-bit)
+﻿; Zrzur Café, the app for the café's gaming PCs (Windows 10/11, 64-bit)
 ;
 ; makensis /DVERSION=0.1.0 /DSRC=<folder with zrzur-cafe.exe, LICENSE, NOTICE> /DOUT=<setup.exe> player.nsi
 ;

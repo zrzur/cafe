@@ -31,9 +31,9 @@ Push-Location "$repo\packaging\windows"
 try {
     $player = "$Out\Zrzur-Cafe-$version-windows-setup.exe"
     $server = "$Out\Zrzur-Cafe-Server-$version-windows-setup.exe"
-    & $nsis /V2 "/DVERSION=$version" "/DSRC=$stage\player" "/DICON=$icon" "/DOUT=$player" player.nsi
+    & $nsis /INPUTCHARSET UTF8 /V2 "/DVERSION=$version" "/DSRC=$stage\player" "/DICON=$icon" "/DOUT=$player" player.nsi
     if ($LASTEXITCODE) { throw "player installer failed" }
-    & $nsis /V2 "/DVERSION=$version" "/DSRC=$stage\server" "/DICON=$icon" "/DOUT=$server" server.nsi
+    & $nsis /INPUTCHARSET UTF8 /V2 "/DVERSION=$version" "/DSRC=$stage\server" "/DICON=$icon" "/DOUT=$server" server.nsi
     if ($LASTEXITCODE) { throw "server installer failed" }
 } finally { Pop-Location }
 Get-Item $player, $server | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
