@@ -2,13 +2,26 @@
 # Build the Linux server packages inside Ubuntu 22.04 (glibc 2.35: the
 # result runs on Ubuntu 22.04+ and Debian 12+), from Windows or Linux:
 #   docker run --rm -v <cafe repo>:/src:ro -v <cache folder>:/cache ubuntu:22.04 sh /src/packaging/linux/build.sh
+# On Windows or macOS, keep the build folder on a Docker volume (a Linux
+# filesystem): a shared folder is far too slow for libwebrtc's 60 000 files:
+#   ... -v zrzur-cafe-linux-target:/cache/target ...
 # Out: /cache/out/zrzur-cafe-server_<v>_amd64.deb and zrzur-cafe-server-<v>-linux-x86_64.tar.gz
 set -eu
 LIVEKIT=1.13.11
 LIVEKIT_SHA=1e9ee90ca301e1842b2887fc77cb122759756a9c8aeb4334ee91de3325ec43fb
 export CARGO_TARGET_DIR=/cache/target CARGO_HOME=/cache/cargo RUSTUP_HOME=/cache/rustup DEBIAN_FRONTEND=noninteractive
 export PATH="$CARGO_HOME/bin:$PATH"
-apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl build-essential clang cmake pkg-config >/dev/null
+apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl gnupg build-essential cmake pkg-config \
+    libglib2.0-dev libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxcomposite-dev libdrm-dev libgbm-dev >/dev/null
+# libwebrtc's own libc++ needs clang 21 or later; Ubuntu 22.04 has 14, so
+# take it from LLVM's signed apt repository
+CLANG=21
+if ! command -v clang++-$CLANG >/dev/null; then
+    curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg
+    echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-$CLANG main" > /etc/apt/sources.list.d/llvm.list
+    apt-get update -qq && apt-get install -y -qq --no-install-recommends clang-$CLANG lld-$CLANG >/dev/null
+fi
+export CC=clang-$CLANG CXX=clang++-$CLANG
 command -v cargo >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain stable
 cd /src
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)

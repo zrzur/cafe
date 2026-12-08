@@ -30,7 +30,7 @@ installed)
     pw=$(cat /etc/zrzur-cafe-server/owner-password)
     ok "wrong password refused" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{\"password\":\"wrong-pass\"}' http://$ip:47802/login) = 401 ]"
     ok "the printed password signs in" "curl -s -c /tmp/j -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{\"password\":\"$pw\"}' http://$ip:47802/login | grep -qx 204 && curl -s -b /tmp/j http://$ip:47802/ | grep -q 'const HERE = \"lan\"'"
-    ok "the service is hardened (no new privileges, system read-only)" "systemctl show zrzur-cafe-server -p NoNewPrivileges -p ProtectSystem | tr '\n' ' ' | grep -q 'NoNewPrivileges=yes ProtectSystem=strict'"
+    ok "the service is hardened (no new privileges, system read-only)" "systemctl show zrzur-cafe-server -p NoNewPrivileges | grep -qx NoNewPrivileges=yes && systemctl show zrzur-cafe-server -p ProtectSystem | grep -qx ProtectSystem=strict"
     ;;
 crash)
     p1=$(pgrep -x zrzur-cafe-box)
@@ -41,10 +41,16 @@ crash)
     kill -9 "$l1"
     ok "voice server killed: the box starts it again" "wait_for '[ -n \"\$(pgrep -x livekit-server)\" ] && [ \"\$(pgrep -x livekit-server)\" != $l1 ] && listening 7880' 40"
     ;;
-users)
+seed)
+    # something of the café's own, to find again after an update
     k=$(key)
-    curl -s -H "x-owner: $k" http://127.0.0.1:47802/api/state | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["users"]))'
-    exit 0
+    ok "the owner adds a room" "curl -sf -o /dev/null -H 'x-owner: $k' -H 'content-type: application/json' -d '{\"name\":\"Kept after update\"}' http://127.0.0.1:47802/api/rooms"
+    ;;
+kept)
+    k=$(key)
+    pw=$(cat /etc/zrzur-cafe-server/owner-password)
+    ok "after the update the café's room is still there" "curl -sf -H 'x-owner: $k' http://127.0.0.1:47802/api/state | grep -q 'Kept after update'"
+    ok "and the owner password still signs in" "curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{\"password\":\"$pw\"}' http://$ip:47802/login | grep -qx 204"
     ;;
 removed)
     ok "service gone" "! systemctl is-active --quiet zrzur-cafe-server && ! listening 47801"

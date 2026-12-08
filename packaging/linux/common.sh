@@ -21,7 +21,8 @@ zc_first_password() {
     if [ -s "$ZC_ETC/owner-password" ]; then
         return 0
     fi
-    pw=$(head -c 64 /dev/urandom | tr -dc 'A-HJ-NP-Za-km-z2-9' | head -c 16)
+    # exactly 16 characters, easy to read (no 0/O, 1/l/I)
+    pw=$(LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' < /dev/urandom | head -c 16)
     printf '%s\n' "$pw" | runuser -u "$ZC_USER" -- "$ZC_APP/zrzur-cafe-box" set-owner-password --data "$ZC_DATA" >/dev/null
     umask 077
     printf '%s\n' "$pw" > "$ZC_ETC/owner-password"
