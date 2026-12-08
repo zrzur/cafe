@@ -1,0 +1,138 @@
+name: macOS
+
+# The macOS player (.dmg) and server (.tar.gz), for Apple silicon and Intel.
+# Apple silicon: tests, then the server is installed on the runner and
+# checked (service, user, ports, password, voice, crash, update, remove), and
+# the player is opened against it for a screenshot.
+# A tag v1.2.3: the files are added to that release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_BUILD_JOBS: "4"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple silicon)
+            target: aarch64-apple-darwin
+            arch: apple-silicon
+            test: true
+          - name: macOS (Intel)
+            target: x86_64-apple-darwin
+            arch: intel
+            test: false
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Test
+        if: matrix.test
+        run: cargo test --workspace --release --locked --target ${{ matrix.target }}
+
+      - name: Build and package
+        run: sh packaging/macos/build.sh ${{ matrix.target }}
+
+      - name: Install the server and check it
+        if: matrix.test
+        run: |
+          set -eu
+          cargo build --release --locked --target ${{ matrix.target }} -p zrzur-cafe-box --example voice_probe
+          probe=$PWD/target/${{ matrix.target }}/release/examples/voice_probe
+          check=$PWD/packaging/macos/test/check.sh
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          work=$(mktemp -d)
+          tar -xzf target/macos/zrzur-cafe-server-$v-macos-${{ matrix.arch }}.tar.gz -C "$work"
+          dir=$work/zrzur-cafe-server-$v-macos-${{ matrix.arch }}
+          echo "::group::install"; sudo "$dir/install.sh"; echo "::endgroup::"
+          sudo bash "$check" installed "$probe"
+          sudo bash "$check" crash
+          sudo bash "$check" seed
+          echo "::group::update"; sudo "$dir/install.sh"; echo "::endgroup::"
+          sudo bash "$check" kept
+
+      - name: Open the player against the installed server
+        if: matrix.test
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          app=$(mktemp -d)
+          hdiutil attach -nobrowse -mountpoint "$app" target/macos/*.dmg
+          exe="$app/Zrzur Café.app/Contents/MacOS/zrzur-cafe"
+          for s in "chat:1" "settings:0"; do
+            ZRZUR_CAFE_DEMO="Tester Mac:1357:$s" "$exe" --box 127.0.0.1 --multi --lang en --pc MAC-01 &
+            pid=$!
+            sleep 12
+            kill -0 $pid && echo "the player is running ($s)"
+            screencapture -x "shots/player-mac-${s%%:*}.png" || true
+            kill $pid || true
+            sleep 2
+          done
+          hdiutil detach "$app" || true
+          ls -l shots
+
+      - name: Remove the server and check
+        if: matrix.test
+        run: |
+          set -eu
+          check=$PWD/packaging/macos/test/check.sh
+          sudo /usr/local/zrzur-cafe-server/uninstall.sh
+          sudo bash "$check" removed
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          work=$(mktemp -d)
+          tar -xzf target/macos/zrzur-cafe-server-$v-macos-${{ matrix.arch }}.tar.gz -C "$work"
+          sudo "$work/zrzur-cafe-server-$v-macos-${{ matrix.arch }}/uninstall.sh" --purge
+          sudo bash "$check" purged
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zrzur-cafe-${{ matrix.target }}
+          path: target/macos/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.test
+        with:
+          name: screenshots-${{ matrix.target }}
+          path: shots/*
+          if-no-files-found: ignore
+
+  release:
+    name: Add to the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zrzur-cafe-*
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        run: cd out && sha256sum * > SHA256SUMS-macos.txt && cat SHA256SUMS-macos.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
