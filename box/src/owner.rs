@@ -23,9 +23,21 @@ pub struct Owner {
 
 const PAGE: &str = include_str!("owner.html");
 
+/// IBM Plex Sans Arabic (SIL OFL 1.1), the Zrzur app's type, from the
+/// player's copy: the owner screen works with no internet too
+const FONTS: [(&str, &[u8]); 6] = [
+    ("arabic-400.ttf", include_bytes!("../../player/assets/fonts/plex-arabic-arabic-400.ttf")),
+    ("arabic-600.ttf", include_bytes!("../../player/assets/fonts/plex-arabic-arabic-600.ttf")),
+    ("arabic-700.ttf", include_bytes!("../../player/assets/fonts/plex-arabic-arabic-700.ttf")),
+    ("latin-400.ttf", include_bytes!("../../player/assets/fonts/plex-arabic-latin-400.ttf")),
+    ("latin-600.ttf", include_bytes!("../../player/assets/fonts/plex-arabic-latin-600.ttf")),
+    ("latin-700.ttf", include_bytes!("../../player/assets/fonts/plex-arabic-latin-700.ttf")),
+];
+
 pub fn routes(owner: Owner) -> Router {
     Router::new()
         .route("/", get(page))
+        .route("/fonts/{name}", get(font))
         .route("/api/state", get(state))
         .route("/api/announce", post(announce))
         .route("/api/cafe", post(rename_cafe))
@@ -55,6 +67,23 @@ fn allowed(o: &Owner, h: &HeaderMap) -> Result<(), Response> {
         return Err(StatusCode::UNAUTHORIZED.into_response());
     }
     Ok(())
+}
+
+async fn font(Path(name): Path<String>, h: HeaderMap) -> Response {
+    if !local_host(&h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match FONTS.iter().find(|(n, _)| *n == name) {
+        Some((_, bytes)) => (
+            [
+                (axum::http::header::CONTENT_TYPE, "font/ttf"),
+                (axum::http::header::CACHE_CONTROL, "max-age=86400"),
+            ],
+            *bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn page(State(o): State<Owner>, h: HeaderMap) -> Response {

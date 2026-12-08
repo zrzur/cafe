@@ -156,18 +156,48 @@ pub fn strings(l: Lang) -> Strings {
             "你的设置保存在网吧主机上的账号里，在任何电脑上都跟着你。",
         ]),
         done: p(["تم", "Done", "Fertig", "OK", "Listo", "Готово", "完成"]),
+        in_cafe: p(["في المقهى", "In the café", "Im Café", "Au café", "En el café", "В клубе", "网吧里"]),
+        voice_connected: p(["متصل بالصوت", "Voice connected", "Sprache verbunden", "Vocal connecté", "Voz conectada", "Голос подключён", "语音已连接"]),
+        or: p(["أو", "or", "oder", "ou", "o", "или", "或"]),
+        people: p(["الأشخاص", "People", "Personen", "Personnes", "Personas", "Люди", "成员"]),
+        voice: p(["الصوت", "Voice", "Sprache", "Voix", "Voz", "Голос", "语音"]),
+        account: p(["الحساب", "Account", "Konto", "Compte", "Cuenta", "Аккаунт", "账号"]),
+        minimize: p(["تصغير", "Minimize", "Minimieren", "Réduire", "Minimizar", "Свернуть", "最小化"]),
+        maximize: p(["تكبير", "Maximize", "Maximieren", "Agrandir", "Maximizar", "Развернуть", "最大化"]),
+        welcome: p(["أهلاً بك في", "Welcome to", "Willkommen im", "Bienvenue au", "Te damos la bienvenida a", "Добро пожаловать в", "欢迎来到"]),
+        empty_room: p([
+            "هنا بداية الغرفة. اكتب، أو اضغط «انضم» لتتكلم مع من فيها.",
+            "This is the start of the room. Write, or press Join to talk with everyone in it.",
+            "Hier beginnt der Raum. Schreib etwas oder drück auf Beitreten, um mit allen zu sprechen.",
+            "C'est le début du salon. Écris, ou appuie sur Rejoindre pour parler avec tout le monde.",
+            "Aquí empieza la sala. Escribe o pulsa Unirse para hablar con todos.",
+            "Это начало комнаты. Пишите или нажмите «Войти», чтобы говорить со всеми.",
+            "这是房间的开头。可以打字，或点“加入”和大家语音。",
+        ]),
     }
 }
 
-pub fn online(l: Lang, n: usize) -> String {
-    match l {
-        Lang::Ar => format!("{n} متصل الآن"),
-        Lang::En => format!("{n} here now"),
-        Lang::De => format!("{n} jetzt hier"),
-        Lang::Fr => format!("{n} présents"),
-        Lang::Es => format!("{n} aquí ahora"),
-        Lang::Ru => format!("{n} сейчас здесь"),
-        Lang::Zh => format!("{n} 人在线"),
+/// Does this text read right to left? Its first strong letter decides
+/// (Arabic, Hebrew, Persian…), as browsers do with `dir="auto"`
+pub fn reads_rtl(text: &str) -> bool {
+    for c in text.chars() {
+        let u = c as u32;
+        if matches!(u, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF) {
+            return true;
+        }
+        if c.is_alphabetic() {
+            return false;
+        }
+    }
+    false
+}
+
+/// The day line above the first message of a day
+pub fn day(l: Lang, days_ago: i64, date: &str) -> String {
+    match days_ago {
+        0 => pick(l, ["اليوم", "Today", "Heute", "Aujourd'hui", "Hoy", "Сегодня", "今天"]),
+        1 => pick(l, ["أمس", "Yesterday", "Gestern", "Hier", "Ayer", "Вчера", "昨天"]),
+        _ => date.to_string(),
     }
 }
 

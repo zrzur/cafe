@@ -31,4 +31,8 @@ Main libraries (each keeps its own license; Cargo.lock lists every crate):
 Bundled assets:
 
 - Hugeicons icon shapes (player/ui/app.slint), MIT License, © Hugeicons.
+- IBM Plex Sans Arabic (player/assets/fonts, also served by the box to the
+  owner screen), © IBM Corp., SIL Open Font License 1.1 (player/assets/fonts/OFL.txt).
+  Unpacked from the Zrzur web app's WOFF files with player/tools/woff_to_ttf.py;
+  the glyphs are unchanged.
 - The Zrzur logo is the project's own artwork.

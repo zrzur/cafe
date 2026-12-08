@@ -5,60 +5,74 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zrzur Café</title>
 <style>
+  /* Zrzur's own look ("Night Raspberry"), the same tokens as the player and the Zrzur app */
+  @font-face { font-family: "Plex Arabic"; font-weight: 400; src: url(/fonts/arabic-400.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 600; src: url(/fonts/arabic-600.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 700; src: url(/fonts/arabic-700.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 400; src: url(/fonts/latin-400.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 600; src: url(/fonts/latin-600.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 700; src: url(/fonts/latin-700.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
   :root {
-    --bg: #0D0E16; --card: #11121B; --line: #FFFFFF14; --hover: #1C1E2E;
-    --ink: #F0F1F8; --sec: #B5B6BD; --muted: #979BB1;
-    --accent: #E0195F; --accent-text: #FF7AA8; --ok: #55DCC8; --warn: #F3B96B;
+    --frame: #0A0B12; --bg: #0D0E17; --card: #11121C; --dock: #161826; --box: #191B2A; --selected: #1D1F31;
+    --line: #FFFFFF12; --line-strong: #FFFFFF24; --hover: #1A1C2B;
+    --ink: #F0F1F8; --sec: #A1A5B8; --muted: #9095AE;
+    --accent: #E0195F; --accent-hover: #EC2A6F; --accent-text: #FF7AA8;
+    --ok: #55DCC8; --warn: #F3B96B; --danger: #D92D2D; --danger-text: #F27488;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-    font: 14px/1.5 "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px;
-    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
-  header h1 { font-size: 17px; margin: 0; font-weight: 700; }
-  .mark { width: 28px; height: 28px; border-radius: 8px;
-    background: linear-gradient(135deg, var(--accent), #FF7AA8); }
+  body { margin: 0; background: var(--frame); color: var(--ink);
+    font: 14px/1.5 "Plex Arabic", "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 56px;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); z-index: 1; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 700; }
+  .mark { width: 24px; height: 24px; flex: none; }
   .grow { flex: 1; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; }
-  .pill { font-size: 12px; color: var(--sec); background: var(--card); border: 1px solid var(--line);
-    border-radius: 999px; padding: 3px 10px; }
-  main { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
+  .pill { font-size: 12px; color: var(--ink); background: transparent; border: 1px solid var(--line-strong);
+    border-radius: 12px; height: 24px; padding: 0 10px; display: inline-flex; align-items: center; white-space: nowrap; }
+  main { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; padding: 12px; max-width: 1400px; margin: 0 auto; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-  section h2 { font-size: 13px; font-weight: 700; color: var(--sec); margin: 0 0 10px; letter-spacing: .02em; }
-  .col { display: flex; flex-direction: column; gap: 16px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  section h2 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
   .hall { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-  .pc { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); }
-  .pc .name { font-weight: 700; font-size: 13px; }
-  .pc .who { color: var(--sec); font-size: 12.5px; min-height: 19px; }
-  .pc .where { color: var(--muted); font-size: 12px; }
-  .pc.free .who { color: var(--muted); }
-  .row { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
-  .row:last-child { border-bottom: 0; }
-  .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--dock); }
+  .pc .name { font-weight: 600; font-size: 13px; color: var(--sec); }
+  .pc .who { color: var(--ink); font-weight: 600; font-size: 14px; min-height: 21px; }
+  .pc .where { color: var(--ok); font-size: 12px; }
+  .pc.free { background: var(--bg); }
+  .pc.free .who { color: var(--muted); font-weight: 400; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; }
+  .row:hover { background: var(--hover); }
+  .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   .sub { color: var(--muted); font-size: 12px; }
-  button { font: inherit; font-size: 12.5px; color: var(--ink); background: var(--hover); border: 1px solid var(--line);
-    border-radius: 8px; padding: 5px 10px; cursor: pointer; }
-  button:hover { border-color: #FFFFFF30; }
-  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
-  button.danger { color: #FF8A8A; }
+  button { font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--box); border: 1px solid var(--line);
+    border-radius: 10px; height: 36px; padding: 0 14px; cursor: pointer; white-space: nowrap; }
+  .row button { height: 30px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; }
+  button:hover { background: var(--selected); border-color: var(--line-strong); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger { color: var(--danger-text); }
+  button.danger:hover { background: #D92D2D1F; border-color: #D92D2D66; }
   button.on { color: var(--accent-text); border-color: #E0195F66; background: #E0195F1A; }
-  input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
-    border-radius: 8px; padding: 7px 10px; min-width: 0; }
-  input:focus, select:focus, button:focus-visible { outline: 2px solid #E0195F88; outline-offset: 1px; }
+  input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line-strong);
+    border-radius: 10px; height: 36px; padding: 0 12px; min-width: 0; }
+  input::placeholder { color: var(--muted); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px #E0195F33; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  summary { cursor: pointer; color: var(--sec); font-size: 13px; }
   .form { display: flex; gap: 8px; flex-wrap: wrap; }
   .form input { flex: 1; }
-  .empty { color: var(--muted); font-size: 13px; padding: 8px 4px; }
-  .lang button { padding: 4px 8px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px; }
   .voice { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-  .voice span { font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--sec); }
-  .toast { position: fixed; inset-inline-start: 20px; bottom: 20px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 10px; padding: 10px 14px; display: none; }
+  .voice span { font-size: 12px; background: var(--dock); border: 1px solid var(--line); border-radius: 12px; padding: 1px 8px; color: var(--sec); }
+  .toast { position: fixed; inset-inline-start: 20px; bottom: 20px; background: var(--box); border: 1px solid var(--line-strong);
+    border-radius: 12px; padding: 10px 14px; display: none; box-shadow: 0 12px 40px #0000008C; }
 </style>
 </head>
 <body>
 <header>
-  <div class="mark" aria-hidden="true"></div>
+  <svg class="mark" viewBox="14 28 228 228" aria-hidden="true"><path fill="#E0195F" fill-rule="evenodd" d="M 84 78 L 172 78 C 181 78 187 81 193 88 L 226 124 C 237 136 237 148 226 159 L 210 175 C 199 186 185 186 175 176 L 166 167 C 162 163 157 161 150 161 L 106 161 C 99 161 94 163 90 167 L 81 176 C 71 186 57 186 46 175 L 30 159 C 19 148 19 136 30 124 L 63 88 C 69 81 75 78 84 78 Z M 68 126 C 70 113 78 104 89 104 C 102 103 112 112 115 125 C 117 132 112 135 107 131 C 101 126 96 122 91 122 C 85 122 80 126 75 131 C 70 135 67 132 68 126 Z M 188 126 C 186 113 178 104 167 104 C 154 103 144 112 141 125 C 139 132 144 135 149 131 C 155 126 160 122 165 122 C 171 122 176 126 181 131 C 186 135 189 132 188 126 Z"/></svg>
   <h1 id="cafe">Zrzur Café</h1>
   <span class="pill" id="voice"></span>
   <span class="pill" id="count"></span>

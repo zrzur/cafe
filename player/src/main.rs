@@ -3,7 +3,7 @@
 //! Nothing is kept on this PC (cafés wipe their PCs at every restart): the
 //! account, the rooms and the messages live on the box.
 //!
-//! `zrzur-cafe [--box <address>] [--pc <name>] [--lang ar|en|de]`
+//! `zrzur-cafe [--box <address>] [--pc <name>] [--lang ar|en|de|fr|es|ru|zh-Hans]`
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use words::Lang;
-use zrzur_cafe_proto::{Message, Problem, Room, Settings, ToBox, ToPlayer, User};
+use zrzur_cafe_proto::{Message, Person, Problem, Room, Settings, ToBox, ToPlayer, User};
 use zrzur_hotkey::{Combo, Input};
 
 slint::include_modules!();
@@ -79,11 +79,7 @@ fn args() -> Args {
             "--box" => a.addr = it.next(),
             "--pc" => a.pc = it.next().unwrap_or(a.pc),
             "--lang" => {
-                a.lang = match it.next().as_deref() {
-                    Some("en") => Lang::En,
-                    Some("de") => Lang::De,
-                    _ => Lang::Ar,
-                }
+                a.lang = it.next().as_deref().and_then(Lang::from_code).unwrap_or(Lang::Ar);
             }
             _ => {}
         }
@@ -102,14 +98,12 @@ fn western_digits(s: &str) -> String {
         .collect()
 }
 
+/// A person's colour: the Zrzur app's role colours (light, so the dark
+/// controller face reads on them)
 fn tint(id: i64) -> Color {
-    const P: [u32; 8] = [0xE0195F, 0x7C5CFF, 0x2FA4E7, 0x16A38A, 0xE58A1F, 0xC2417B, 0x5B8DEF, 0x9B5DE5];
+    const P: [u32; 9] = [0xFF7AA8, 0xF3B96B, 0x55DCC8, 0xA99BFF, 0x64A9FF, 0xFFB0CB, 0xF7985E, 0x9BE07A, 0xE58BF0];
     let c = P[(id.unsigned_abs() as usize) % P.len()];
     Color::from_rgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8)
-}
-
-fn initial(name: &str) -> SharedString {
-    name.chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default().into()
 }
 
 fn clock(at: i64) -> String {
@@ -132,7 +126,7 @@ struct App {
     me: Option<User>,
     session: Option<String>,
     rooms: Vec<Room>,
-    online: usize,
+    people: Vec<Person>,
     selected: Option<i64>,
     messages: HashMap<i64, Vec<Message>>,
     note: String,
@@ -562,7 +556,7 @@ impl App {
                     }
                 }
             }
-            ToPlayer::People { people } => self.online = people.len(),
+            ToPlayer::People { people } => self.people = people,
             ToPlayer::Message { message } => {
                 let list = self.messages.entry(message.room).or_default();
                 list.push(message);
@@ -617,6 +611,8 @@ impl App {
         LOOKING.store(self.stage == 0 && self.conn.is_none(), Ordering::Relaxed);
         let lang = self.lang;
         let me_id = self.me.as_ref().map(|u| u.id);
+        let speaking = |id: i64| self.speakers.contains(&format!("u{id}"));
+        let room_name = |id: i64| self.rooms.iter().find(|r| r.id == id).map(|r| r.name.clone()).unwrap_or_default();
         let rooms: Vec<RoomData> = self
             .rooms
             .iter()
@@ -627,39 +623,64 @@ impl App {
                 mine: Some(r.id) == self.voice_room,
                 members: r
                     .voice
-                        .iter()
-                        .map(|v| VoiceMember {
-                            name: v.user.name.clone().into(),
-                            initial: initial(&v.user.name),
-                            tint: tint(v.user.id),
-                            muted: v.muted,
-                            deafened: v.deafened,
-                            speaking: self.speakers.contains(&format!("u{}", v.user.id)),
-                            me: Some(v.user.id) == me_id,
-                        })
-                        .collect::<Vec<_>>(),
+                    .iter()
+                    .map(|v| VoiceMember {
+                        name: v.user.name.clone().into(),
+                        tint: tint(v.user.id),
+                        muted: v.muted,
+                        deafened: v.deafened,
+                        speaking: speaking(v.user.id),
+                        me: Some(v.user.id) == me_id,
+                    })
+                    .collect::<Vec<_>>(),
             })
             .collect();
+        // where each person's voice is
+        let voice_of = |id: i64| self.rooms.iter().find(|r| r.voice.iter().any(|v| v.user.id == id)).map(|r| r.name.clone()).unwrap_or_default();
+        let mut people: Vec<PersonRow> = self
+            .people
+            .iter()
+            .map(|p| PersonRow {
+                name: p.user.name.clone().into(),
+                tint: tint(p.user.id),
+                pc: p.pc.clone().into(),
+                room: voice_of(p.user.id).into(),
+                me: Some(p.user.id) == me_id,
+                speaking: speaking(p.user.id),
+            })
+            .collect();
+        // you first, then by PC (PC-2 before PC-10)
+        people.sort_by(|a, b| b.me.cmp(&a.me).then_with(|| natural(&a.pc).cmp(&natural(&b.pc))));
         let mut msgs: Vec<Msg> = vec![];
         let mut last: Option<(i64, i64)> = None;
+        let mut last_day: Option<i64> = None;
+        let today = local_day(now());
         if let Some(list) = self.selected.and_then(|r| self.messages.get(&r)) {
             for m in list {
+                let d = local_day(m.at);
+                let day = if last_day != Some(d) { words::day(lang, today - d, &date(m.at)) } else { String::new() };
+                last_day = Some(d);
                 // one head per author for messages close together
-                let head = !matches!(last, Some((a, at)) if a == m.author.id && m.at - at < 300);
+                let head = !day.is_empty() || !matches!(last, Some((a, at)) if a == m.author.id && m.at - at < 300);
                 last = Some((m.author.id, m.at));
+                let remote = m.author.id < 0;
+                let author = if remote { m.author.name.trim_end_matches(" · Zrzur").to_string() } else { m.author.name.clone() };
                 msgs.push(Msg {
-                    author: m.author.name.clone().into(),
-                    initial: initial(&m.author.name),
-                    tint: tint(m.author.id),
+                    author: author.clone().into(),
+                    tint: if remote { Color::from_rgb_u8(0xA1, 0xA5, 0xB8) } else { tint(m.author.id) },
                     text: m.text.clone().into(),
                     time: clock(m.at).into(),
                     head,
+                    rtl: words::reads_rtl(&m.text),
+                    remote,
+                    me: Some(m.author.id) == me_id,
+                    day: day.into(),
                 });
             }
         }
         let found: Vec<FoundBox> = self.found.iter().map(|f| FoundBox { cafe: f.info.cafe.clone().into(), addr: f.addr.clone().into() }).collect();
-        let chat_title = self.selected.and_then(|s| self.rooms.iter().find(|r| r.id == s)).map(|r| r.name.clone()).unwrap_or_default();
-        let voice_room = self.voice_room.and_then(|s| self.rooms.iter().find(|r| r.id == s)).map(|r| r.name.clone()).unwrap_or_default();
+        let chat_title = self.selected.map(room_name).unwrap_or_default();
+        let voice_room = self.voice_room.map(room_name).unwrap_or_default();
         let (me_name, me_tint) = self.me.as_ref().map(|u| (u.name.clone(), tint(u.id))).unwrap_or_default();
         let v = View {
             strings: words::strings(lang),
@@ -673,10 +694,12 @@ impl App {
             busy: self.busy,
             rooms,
             msgs,
+            people,
             chat_title,
-            online: words::online(lang, self.online),
             me_name,
             me_tint,
+            me_pc: self.pc.clone(),
+            me_speaking: me_id.is_some_and(speaking),
             in_voice: self.call.is_some(),
             voice_room,
             muted: self.muted || self.deafened,
@@ -694,6 +717,42 @@ impl App {
         self.volumes_dirty = false;
         let _ = self.ui.upgrade_in_event_loop(move |ui| v.apply(&ui));
     }
+}
+
+/// Moving or resizing the window runs the system's own loop, which eats the
+/// mouse button's release: without this the strip or edge we pressed keeps
+/// the pointer, and the next click (on close, say) goes to it again.
+fn release_pointer(ui: &AppWindow) {
+    let w = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        if let Some(ui) = w.upgrade() {
+            use slint::platform::{PointerEventButton, WindowEvent};
+            let position = slint::LogicalPosition::new(-1.0, -1.0);
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+            ui.window().dispatch_event(WindowEvent::PointerExited);
+        }
+    });
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// The local calendar day of a moment, as a number (for "Today", "Yesterday")
+fn local_day(at: i64) -> i64 {
+    use chrono::{Datelike, TimeZone};
+    chrono::Local.timestamp_opt(at, 0).single().map(|t| t.num_days_from_ce() as i64).unwrap_or(0)
+}
+
+fn date(at: i64) -> String {
+    use chrono::TimeZone;
+    chrono::Local.timestamp_opt(at, 0).single().map(|t| t.format("%Y-%m-%d").to_string()).unwrap_or_default()
+}
+
+/// "PC-2" before "PC-10"
+fn natural(s: &str) -> (String, u64) {
+    let digits: String = s.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+    (s[..s.len() - digits.len()].to_lowercase(), digits.parse().unwrap_or(0))
 }
 
 /// A room as the window shows it (its list of people becomes a model on the UI's thread)
@@ -718,10 +777,12 @@ struct View {
     busy: bool,
     rooms: Vec<RoomData>,
     msgs: Vec<Msg>,
+    people: Vec<PersonRow>,
     chat_title: String,
-    online: String,
     me_name: String,
     me_tint: Color,
+    me_pc: String,
+    me_speaking: bool,
     in_voice: bool,
     voice_room: String,
     muted: bool,
@@ -739,92 +800,186 @@ struct View {
 
 impl View {
     fn apply(self, ui: &AppWindow) {
-        ui.set_s(self.strings);
-        ui.set_lang(self.lang);
-        ui.set_rtl(self.rtl);
-        ui.set_stage(self.stage);
-        ui.set_found(ModelRc::new(VecModel::from(self.found)));
-        ui.set_note(self.note.into());
-        ui.set_note_bad(self.note_bad);
-        ui.set_cafe(self.cafe.into());
-        ui.set_busy(self.busy);
+        let g = ui.global::<Cafe>();
+        g.set_s(self.strings);
+        g.set_lang(self.lang);
+        g.set_rtl(self.rtl);
+        g.set_stage(self.stage);
+        g.set_found(ModelRc::new(VecModel::from(self.found)));
+        g.set_note(self.note.into());
+        g.set_note_bad(self.note_bad);
+        g.set_cafe(self.cafe.into());
+        g.set_busy(self.busy);
         let rooms: Vec<RoomRow> = self
             .rooms
             .into_iter()
             .map(|r| RoomRow { id: r.id, name: r.name, selected: r.selected, mine: r.mine, members: ModelRc::new(VecModel::from(r.members)) })
             .collect();
-        ui.set_rooms(ModelRc::new(VecModel::from(rooms)));
-        ui.set_messages(ModelRc::new(VecModel::from(self.msgs)));
-        ui.set_chat_title(self.chat_title.into());
-        ui.set_online(self.online.into());
-        ui.set_me_initial(initial(&self.me_name));
-        ui.set_me_name(self.me_name.into());
-        ui.set_me_tint(self.me_tint);
-        ui.set_in_voice(self.in_voice);
-        ui.set_voice_room(self.voice_room.into());
-        ui.set_muted(self.muted);
-        ui.set_deafened(self.deafened);
-        ui.set_announcement(self.announcement.into());
-        ui.set_reconnecting(self.reconnecting);
-        ui.set_lang_names(ModelRc::new(VecModel::from(self.lang_names)));
-        ui.set_guard_level(self.guard);
-        ui.set_ptt(self.ptt);
-        ui.set_ptt_key_label(self.ptt_key.into());
-        ui.set_choosing_key(self.choosing_key);
+        g.set_rooms(ModelRc::new(VecModel::from(rooms)));
+        g.set_messages(ModelRc::new(VecModel::from(self.msgs)));
+        g.set_people(ModelRc::new(VecModel::from(self.people)));
+        g.set_chat_title(self.chat_title.into());
+        g.set_me_name(self.me_name.into());
+        g.set_me_tint(self.me_tint);
+        g.set_me_pc(self.me_pc.into());
+        g.set_me_speaking(self.me_speaking);
+        g.set_in_voice(self.in_voice);
+        g.set_voice_room(self.voice_room.into());
+        g.set_muted(self.muted);
+        g.set_deafened(self.deafened);
+        g.set_announcement(self.announcement.into());
+        g.set_reconnecting(self.reconnecting);
+        g.set_lang_names(ModelRc::new(VecModel::from(self.lang_names)));
+        g.set_guard_level(self.guard);
+        g.set_ptt(self.ptt);
+        g.set_ptt_key_label(self.ptt_key.into());
+        g.set_choosing_key(self.choosing_key);
         if let Some((mic, speaker)) = self.volumes {
-            ui.set_mic_volume(mic);
-            ui.set_speaker_volume(speaker);
+            g.set_mic_volume(mic);
+            g.set_speaker_volume(speaker);
         }
-        ui.set_own_level(self.own_level.into());
+        g.set_own_level(self.own_level.into());
     }
+}
+
+/// Our own window: no light system frame. Windows: frameless with the
+/// system's shadow and round corners (our strip has the buttons). macOS: the
+/// title bar is see-through and its three buttons sit on our strip.
+fn select_backend() -> Result<(), slint::PlatformError> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .with_winit_window_attributes_hook(|attrs| {
+            use slint::winit_030::winit::window::Theme;
+            let attrs = attrs.with_theme(Some(Theme::Dark));
+            #[cfg(target_os = "macos")]
+            let attrs = {
+                use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
+                attrs.with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true)
+            };
+            #[cfg(target_os = "windows")]
+            let attrs = {
+                use slint::winit_030::winit::platform::windows::{CornerPreference, IconExtWindows, WindowAttributesExtWindows};
+                use slint::winit_030::winit::window::Icon;
+                let attrs = attrs.with_decorations(false).with_undecorated_shadow(true).with_corner_preference(CornerPreference::Round);
+                // the taskbar's big icon: the one build.rs puts in the program
+                match Icon::from_resource(1, None) {
+                    Ok(icon) => attrs.with_taskbar_icon(Some(icon)),
+                    Err(_) => attrs,
+                }
+            };
+            attrs
+        })
+        .select()
 }
 
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,livekit=warn,libwebrtc=warn")).init();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let a = args();
+    select_backend()?;
     let ui = AppWindow::new()?;
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let (tx, mut rx) = mpsc::unbounded_channel::<Cmd>();
 
     // the window's buttons
     {
+        let g = ui.global::<Cafe>();
         let t = tx.clone();
-        ui.on_set_lang(move |i| drop(t.send(Cmd::Lang(i))));
+        g.on_set_lang(move |i| drop(t.send(Cmd::Lang(i))));
         let t = tx.clone();
-        ui.on_pick_box(move |i| drop(t.send(Cmd::PickBox(i as usize))));
+        g.on_pick_box(move |i| drop(t.send(Cmd::PickBox(i as usize))));
         let t = tx.clone();
-        ui.on_connect_to(move |s| drop(t.send(Cmd::ConnectTo(s.to_string()))));
+        g.on_connect_to(move |s| drop(t.send(Cmd::ConnectTo(s.to_string()))));
         let t = tx.clone();
-        ui.on_sign(move |n, p, m| drop(t.send(Cmd::Sign(n.to_string(), p.to_string(), m))));
+        g.on_sign(move |n, p, m| drop(t.send(Cmd::Sign(n.to_string(), p.to_string(), m))));
         let t = tx.clone();
-        ui.on_select_room(move |r| drop(t.send(Cmd::Select(r as i64))));
+        g.on_select_room(move |r| drop(t.send(Cmd::Select(r as i64))));
         let t = tx.clone();
-        ui.on_join_voice(move |r| drop(t.send(Cmd::Join(r as i64))));
+        g.on_join_voice(move |r| drop(t.send(Cmd::Join(r as i64))));
         let t = tx.clone();
-        ui.on_leave_voice(move || drop(t.send(Cmd::Leave)));
+        g.on_leave_voice(move || drop(t.send(Cmd::Leave)));
         let t = tx.clone();
-        ui.on_toggle_mute(move || drop(t.send(Cmd::Mute)));
+        g.on_toggle_mute(move || drop(t.send(Cmd::Mute)));
         let t = tx.clone();
-        ui.on_toggle_deafen(move || drop(t.send(Cmd::Deafen)));
+        g.on_toggle_deafen(move || drop(t.send(Cmd::Deafen)));
         let t = tx.clone();
-        ui.on_send(move |s| drop(t.send(Cmd::Send(s.to_string()))));
+        g.on_send(move |s| drop(t.send(Cmd::Send(s.to_string()))));
         let t = tx.clone();
-        ui.on_sign_out(move || drop(t.send(Cmd::SignOut)));
+        g.on_sign_out(move || drop(t.send(Cmd::SignOut)));
         let t = tx.clone();
-        ui.on_dismiss_announcement(move || drop(t.send(Cmd::Dismiss)));
+        g.on_dismiss_announcement(move || drop(t.send(Cmd::Dismiss)));
         let t = tx.clone();
-        ui.on_other_cafe(move || drop(t.send(Cmd::OtherCafe)));
+        g.on_other_cafe(move || drop(t.send(Cmd::OtherCafe)));
         let t = tx.clone();
-        ui.on_set_guard(move |g| drop(t.send(Cmd::SetGuard(g))));
+        g.on_set_guard(move |g| drop(t.send(Cmd::SetGuard(g))));
         let t = tx.clone();
-        ui.on_set_ptt(move |on| drop(t.send(Cmd::SetPtt(on))));
+        g.on_set_ptt(move |on| drop(t.send(Cmd::SetPtt(on))));
         let t = tx.clone();
-        ui.on_choose_key(move || drop(t.send(Cmd::ChooseKey)));
+        g.on_choose_key(move || drop(t.send(Cmd::ChooseKey)));
         let t = tx.clone();
-        ui.on_set_mic(move |v| drop(t.send(Cmd::SetMic(v))));
+        g.on_set_mic(move |v| drop(t.send(Cmd::SetMic(v))));
         let t = tx.clone();
-        ui.on_set_speaker(move |v| drop(t.send(Cmd::SetSpeaker(v))));
+        g.on_set_speaker(move |v| drop(t.send(Cmd::SetSpeaker(v))));
+    }
+
+    // our own top strip: move, minimize, maximize, close, and the edges
+    {
+        let g = ui.global::<Cafe>();
+        g.set_mac(cfg!(target_os = "macos"));
+        g.set_cjk_font(if cfg!(target_os = "macos") { "PingFang SC" } else { "Microsoft YaHei UI" }.into());
+        g.set_frameless(cfg!(target_os = "windows"));
+        let w = ui.as_weak();
+        g.on_drag_window(move || {
+            use slint::winit_030::WinitWindowAccessor;
+            if let Some(ui) = w.upgrade() {
+                ui.window().with_winit_window(|w| {
+                    let _ = w.drag_window();
+                });
+                release_pointer(&ui);
+            }
+        });
+        let w = ui.as_weak();
+        g.on_minimize_window(move || {
+            if let Some(ui) = w.upgrade() {
+                ui.window().set_minimized(true);
+            }
+        });
+        let w = ui.as_weak();
+        g.on_maximize_window(move || {
+            if let Some(ui) = w.upgrade() {
+                let full = !ui.window().is_maximized();
+                ui.window().set_maximized(full);
+                ui.global::<Cafe>().set_maximized(full);
+            }
+        });
+        let w = ui.as_weak();
+        g.on_close_window(move || {
+            if let Some(ui) = w.upgrade() {
+                let _ = ui.hide();
+            }
+            let _ = slint::quit_event_loop();
+        });
+        let w = ui.as_weak();
+        g.on_resize_window(move |direction| {
+            use slint::winit_030::winit::window::ResizeDirection as D;
+            use slint::winit_030::WinitWindowAccessor;
+            let direction = match direction {
+                0 => D::East,
+                1 => D::North,
+                2 => D::NorthEast,
+                3 => D::NorthWest,
+                4 => D::South,
+                5 => D::SouthEast,
+                6 => D::SouthWest,
+                _ => D::West,
+            };
+            if let Some(ui) = w.upgrade() {
+                ui.window().with_winit_window(|w| {
+                    let _ = w.drag_resize_window(direction);
+                });
+                release_pointer(&ui);
+            }
+        });
     }
 
     // Windows does not run our own key hook while our window is in front:
@@ -880,7 +1035,7 @@ fn main() -> anyhow::Result<()> {
         me: None,
         session: None,
         rooms: vec![],
-        online: 0,
+        people: vec![],
         selected: None,
         messages: HashMap::new(),
         note: String::new(),
