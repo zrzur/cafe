@@ -198,6 +198,7 @@ export struct Strings {
     lock-room: string,
     unlock-room: string,
     close-room: string,
+    close-room-sure: string,
     made-by: string,
     room-locked: string,
     room-full: string,
@@ -432,6 +433,32 @@ component TonalButton inherits Rectangle {
 }
 
 // A field: inset, a hint inside while empty, the raspberry edge when typing
+// Closing a room sends everyone out: the first click asks, a second
+// click within 3 s closes it
+component CloseRoomButton inherits Rectangle {
+    property <bool> asking;
+    HorizontalLayout {
+        TonalButton {
+            height: 32px;
+            danger: true;
+            text: root.asking ? Cafe.s.close-room-sure : Cafe.s.close-room;
+            clicked => {
+                if (root.asking) {
+                    root.asking = false;
+                    Cafe.close-room();
+                } else {
+                    root.asking = true;
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 3s;
+        running: root.asking;
+        triggered => { root.asking = false; }
+    }
+}
+
 component Field inherits Rectangle {
     in property <string> hint;
     in property <bool> secret;
@@ -591,24 +618,6 @@ component Level inherits Rectangle {
             if e.kind == PointerEventKind.down { root.value = self.at(self.mouse-x); }
             if e.kind == PointerEventKind.up { root.changed(root.value); }
         }
-    }
-}
-
-// Zrzur's chip: outlined, 22 px, a coloured dot or icon, words in text colour
-component Chip inherits Rectangle {
-    in property <string> text;
-    in property <color> tone: Theme.mint;
-    height: 24px;
-    width: row.preferred-width + 20px;
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: Theme.border-strong;
-    row := HorizontalLayout {
-        x: 10px;
-        spacing: 6px;
-        if !Cafe.rtl: Rectangle { y: (parent.height - 7px) / 2; width: 7px; height: 7px; border-radius: 3.5px; background: root.tone; }
-        Text { text: root.text; color: Theme.ink; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-        if Cafe.rtl: Rectangle { y: (parent.height - 7px) / 2; width: 7px; height: 7px; border-radius: 3.5px; background: root.tone; }
     }
 }
 
@@ -1083,10 +1092,13 @@ component Rail inherits Rectangle {
         width: 48px;
         height: 48px;
         border-radius: 14px;
-        background: @linear-gradient(135deg, #E0195F 0%, #9A1150 100%);
+        background: Theme.box;
+        border-width: 1px;
+        border-color: Theme.hair-box;
         accessible-role: button;
         accessible-label: Cafe.cafe;
-        Icon { width: 26px; height: 26px; commands: Icons.cafe; tint: white; stroke-width: 1.9px; }
+        // the Zrzur mark, as on the sign-in screen
+        Logo { width: 34px; height: 34px; }
     }
     Rectangle { x: Cafe.rtl ? parent.width - 3px : 0px; y: 20px; width: 3px; height: 32px; border-radius: 2px; background: Theme.accent; }
     Rectangle { x: 24px; y: 72px; width: 24px; height: 1px; background: Theme.border-strong; }
@@ -1668,7 +1680,7 @@ component CallView inherits Rectangle {
                 tip: Cafe.room-info.locked ? Cafe.s.unlock-room : Cafe.s.lock-room;
                 clicked => { Cafe.lock-room(!Cafe.room-info.locked); }
             }
-            if Cafe.room-info.owned: TonalButton { height: 32px; text: Cafe.s.close-room; danger: true; clicked => { Cafe.close-room(); } }
+            if Cafe.room-info.owned: CloseRoomButton { }
             IconButton { icon: Icons.chat; active: Cafe.call-chat; tip: Cafe.s.room-chat; clicked => { Cafe.call-chat = !Cafe.call-chat; } }
         }
         if Cafe.room-info.linked: Rectangle {
@@ -2208,7 +2220,7 @@ component SettingsScreen inherits Rectangle {
                             Avatar { x: parent.mx(0px, 48px); y: 4px; size: 48px; tint: Cafe.me-tint; dot: true; cut: Theme.box; }
                             Text { x: parent.mx(62px, self.width); y: 8px; width: parent.width - 62px - 150px; text: Cafe.me-name; color: Theme.ink; font-size: 16px; font-weight: 600; horizontal-alignment: Cafe.start; overflow: elide; }
                             Text { x: parent.mx(62px, self.width); y: 31px; width: parent.width - 62px - 150px; text: Cafe.cafe + " · " + Cafe.me-pc; color: Theme.label; font-size: 13px; horizontal-alignment: Cafe.start; overflow: elide; }
-                            TonalButton { x: parent.mx(parent.width - self.width, self.width); y: 10px; danger: true; text: Cafe.s.sign-out; clicked => { Cafe.settings-open = false; Cafe.sign-out(); } }
+                            TonalButton { width: self.min-width; x: parent.mx(parent.width - self.width, self.width); y: 10px; danger: true; text: Cafe.s.sign-out; clicked => { Cafe.settings-open = false; Cafe.sign-out(); } }
                         }
                     }
                 }

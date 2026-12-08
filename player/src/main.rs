@@ -1306,6 +1306,59 @@ fn select_backend() -> Result<(), slint::PlatformError> {
         .select()
 }
 
+/// Screenshots and demos against a running box, with a test account:
+/// `ZRZUR_CAFE_DEMO=<name>:<pin>:<screen>` signs in (or makes the account)
+/// and opens one screen: `rooms`, `chat:<room>`, `call:<room>` (joins its
+/// voice, muted), `settings:<0|1|2>` or `new-room`.
+fn demo(ui: &AppWindow, tx: &mpsc::UnboundedSender<Cmd>, rt: &tokio::runtime::Runtime) {
+    let Ok(spec) = std::env::var("ZRZUR_CAFE_DEMO") else { return };
+    let mut parts = spec.splitn(3, ':');
+    let (Some(name), Some(pin)) = (parts.next().map(str::to_string), parts.next().map(str::to_string)) else { return };
+    let screen = parts.next().unwrap_or("rooms").to_string();
+    let (tx, w) = (tx.clone(), ui.as_weak());
+    rt.spawn(async move {
+        let wait = |ms| tokio::time::sleep(Duration::from_millis(ms));
+        wait(2000).await;
+        log::info!("demo: signing in as {name}, then {screen}");
+        let _ = tx.send(Cmd::Sign(name.clone(), pin.clone(), 0));
+        wait(1500).await;
+        // no such account yet: make it
+        let _ = w.upgrade_in_event_loop(move |ui| {
+            let g = ui.global::<Cafe>();
+            log::info!("demo: stage {}", g.get_stage());
+            if g.get_stage() == 1 {
+                g.invoke_sign(name.into(), pin.into(), 1);
+            }
+        });
+        wait(1500).await;
+        let (what, arg) = screen.split_once(':').unwrap_or((screen.as_str(), ""));
+        let n: i64 = arg.parse().unwrap_or(0);
+        match what {
+            "chat" => drop(tx.send(Cmd::Select(n))),
+            "call" => {
+                let _ = tx.send(Cmd::Select(n));
+                let _ = tx.send(Cmd::Join(n));
+                wait(1500).await;
+                let _ = tx.send(Cmd::Mute);
+                let _ = tx.send(Cmd::OpenVoice(n));
+            }
+            "settings" | "new-room" => {
+                let settings = what == "settings";
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    let g = ui.global::<Cafe>();
+                    if settings {
+                        g.set_settings_page(n as i32);
+                        g.set_settings_open(true);
+                    } else {
+                        g.set_new_room_open(true);
+                    }
+                });
+            }
+            _ => {}
+        }
+    });
+}
+
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,livekit=warn,libwebrtc=warn")).init();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
@@ -1621,6 +1674,8 @@ fn main() -> anyhow::Result<()> {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     });
+
+    demo(&ui, &tx, &rt);
 
     ui.run()?;
     // the window closed: leave the call cleanly

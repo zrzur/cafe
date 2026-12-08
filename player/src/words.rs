@@ -235,6 +235,7 @@ pub fn strings(l: Lang) -> Strings {
         lock_room: p(["اقفل الغرفة", "Lock the room", "Raum sperren", "Verrouiller le salon", "Cerrar la sala", "Закрыть вход", "锁定房间"]),
         unlock_room: p(["افتح الغرفة", "Unlock the room", "Raum öffnen", "Déverrouiller le salon", "Abrir la sala", "Открыть вход", "解锁房间"]),
         close_room: p(["إغلاق الغرفة", "Close room", "Raum schließen", "Fermer le salon", "Cerrar sala", "Закрыть комнату", "关闭房间"]),
+        close_room_sure: p(["اضغط مجدداً للإغلاق", "Click again to close", "Zum Schließen erneut klicken", "Clique encore pour fermer", "Pulsa otra vez para cerrar", "Нажми ещё раз, чтобы закрыть", "再点一次以关闭"]),
         made_by: p(["أنشأها", "Made by", "Erstellt von", "Créé par", "Creada por", "Создатель:", "创建者"]),
         room_locked: p(["الغرفة مقفلة", "Room locked", "Raum gesperrt", "Salon verrouillé", "Sala cerrada", "Вход закрыт", "房间已锁定"]),
         room_full: p(["الغرفة ممتلئة", "Room full", "Raum voll", "Salon plein", "Sala llena", "Комната заполнена", "房间已满"]),

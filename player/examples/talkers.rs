@@ -6,6 +6,7 @@
 //! is checked too). The second bot mutes itself for a while.
 //!
 //! `cargo run -p zrzur-cafe-player --example talkers -- [box address] [room number from 1] [seconds] [bots]`
+//! (`TALKERS_CHAT="hi|hello"`: each bot also writes its line in the room's chat)
 
 use futures_util::{SinkExt, StreamExt};
 use livekit::prelude::*;
@@ -60,6 +61,11 @@ async fn enter(addr: &str, n: usize, room_no: usize) -> (Socket, String, String)
             _ => {}
         }
     };
+    // TALKERS_CHAT="line of bot 1|line of bot 2|…": each bot writes its line in the room's chat
+    if let Some(text) = std::env::var("TALKERS_CHAT").ok().and_then(|c| c.split('|').nth(n).map(str::to_string)) {
+        tokio::time::sleep(Duration::from_millis(400 * n as u64)).await;
+        say(&mut ws, ToBox::Say { room, text }).await;
+    }
     let host = addr.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap();
     (ws, format!("ws://{host}:{port}"), token)
 }
