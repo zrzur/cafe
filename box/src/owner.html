@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zrzur Café</title>
+<style>
+  :root {
+    --bg: #0D0E16; --card: #11121B; --line: #FFFFFF14; --hover: #1C1E2E;
+    --ink: #F0F1F8; --sec: #B5B6BD; --muted: #979BB1;
+    --accent: #E0195F; --accent-text: #FF7AA8; --ok: #55DCC8; --warn: #F3B96B;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 700; }
+  .mark { width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), #FF7AA8); }
+  .grow { flex: 1; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; }
+  .pill { font-size: 12px; color: var(--sec); background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px 10px; }
+  main { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  section h2 { font-size: 13px; font-weight: 700; color: var(--sec); margin: 0 0 10px; letter-spacing: .02em; }
+  .col { display: flex; flex-direction: column; gap: 16px; }
+  .hall { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+  .pc { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); }
+  .pc .name { font-weight: 700; font-size: 13px; }
+  .pc .who { color: var(--sec); font-size: 12.5px; min-height: 19px; }
+  .pc .where { color: var(--muted); font-size: 12px; }
+  .pc.free .who { color: var(--muted); }
+  .row { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { color: var(--muted); font-size: 12px; }
+  button { font: inherit; font-size: 12.5px; color: var(--ink); background: var(--hover); border: 1px solid var(--line);
+    border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: #FFFFFF30; }
+  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  button.danger { color: #FF8A8A; }
+  button.on { color: var(--accent-text); border-color: #E0195F66; background: #E0195F1A; }
+  input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; min-width: 0; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid #E0195F88; outline-offset: 1px; }
+  .form { display: flex; gap: 8px; flex-wrap: wrap; }
+  .form input { flex: 1; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 4px; }
+  .lang button { padding: 4px 8px; }
+  .voice { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .voice span { font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--sec); }
+  .toast { position: fixed; inset-inline-start: 20px; bottom: 20px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 14px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="mark" aria-hidden="true"></div>
+  <h1 id="cafe">Zrzur Café</h1>
+  <span class="pill" id="voice"></span>
+  <span class="pill" id="count"></span>
+  <span class="pill" title="" id="net"></span>
+  <div class="grow"></div>
+  <select id="lang" aria-label="Language">
+    <option value="ar">العربية</option><option value="en">English</option><option value="de">Deutsch</option>
+    <option value="fr">Français</option><option value="es">Español</option><option value="ru">Русский</option><option value="zh">简体中文</option>
+  </select>
+</header>
+<main>
+  <div class="col">
+    <section aria-labelledby="h-hall">
+      <h2 id="h-hall" data-t="hall"></h2>
+      <div class="hall" id="hall"></div>
+    </section>
+    <section aria-labelledby="h-rooms">
+      <h2 id="h-rooms" data-t="rooms"></h2>
+      <div id="rooms"></div>
+      <form class="form" id="add-room" style="margin-top:10px">
+        <input id="room-name" maxlength="40" data-ph="roomName" required>
+        <button class="primary" data-t="add"></button>
+      </form>
+    </section>
+  </div>
+  <div class="col">
+    <section aria-labelledby="h-ann">
+      <h2 id="h-ann" data-t="announce"></h2>
+      <form class="form" id="announce">
+        <input id="ann-text" maxlength="500" data-ph="annText" required>
+        <select id="ann-pc" aria-label="PC"></select>
+        <button class="primary" data-t="send"></button>
+      </form>
+    </section>
+    <section aria-labelledby="h-users">
+      <h2 id="h-users" data-t="accounts"></h2>
+      <input id="search" data-ph="search" style="width:100%;margin-bottom:6px">
+      <div id="users"></div>
+    </section>
+    <section aria-labelledby="h-set">
+      <h2 id="h-set" data-t="settings"></h2>
+      <form class="form" id="rename">
+        <input id="cafe-name" maxlength="40" data-ph="cafeName" required>
+        <button data-t="save"></button>
+      </form>
+    </section>
+    <section aria-labelledby="h-link">
+      <h2 id="h-link" data-t="link"></h2>
+      <p class="sub" data-t="linkHelp" style="margin:0 0 10px"></p>
+      <div style="margin-bottom:10px"><span class="pill" id="link-status"></span></div>
+      <form class="form" id="link-form">
+        <input id="link-token" type="password" autocomplete="off" spellcheck="false" maxlength="128" data-ph="token">
+        <button class="primary" data-t="save"></button>
+        <button type="button" class="danger" id="link-off" data-t="linkOff"></button>
+      </form>
+      <div id="link-rooms" style="margin-top:10px"></div>
+      <details style="margin-top:10px"><summary data-t="advanced"></summary>
+        <form class="form" id="link-urls" style="margin-top:8px">
+          <input id="link-api" maxlength="200" spellcheck="false" dir="ltr">
+          <input id="link-events" maxlength="200" spellcheck="false" dir="ltr">
+          <button data-t="save"></button>
+        </form>
+      </details>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const KEY = "__OWNER_KEY__";
+const T = {
+  ar: { hall: "الصالة", rooms: "الغرف", add: "إضافة", announce: "إعلان لكل الأجهزة", send: "إرسال",
+        accounts: "الحسابات", settings: "الإعدادات", save: "حفظ", roomName: "اسم غرفة جديدة",
+        annText: "مثلاً: البطولة الساعة 8", search: "ابحث عن اسم", cafeName: "اسم المقهى",
+        all: "كل الأجهزة", free: "لا أحد", notIn: "ليس في غرفة", voiceOn: "الصوت يعمل", voiceOff: "الصوت متوقف",
+        online: n => n + " متصل", net: "صفر إنترنت: كل شيء على شبكة المقهى",
+        mute: "كتم", unmute: "إلغاء الكتم", kick: "إخراج", ban: "حظر", unban: "إلغاء الحظر", pin: "رمز جديد",
+        del: "حذف", rename: "تسمية", sent: n => "وصل إلى " + n + " جهاز", newPin: "الرمز الجديد (4 إلى 8 أرقام):",
+        sure: "حذف هذا الحساب وكل رسائله؟", sureRoom: "حذف هذه الغرفة ورسائلها؟", roomNew: "الاسم الجديد:",
+        noUsers: "لا حسابات بعد", noPcs: "لا أجهزة متصلة بعد. شغّل Zrzur Café على أجهزة الصالة.", banned: "محظور", inVoice: "في الصوت", muted: "مكتوم", done: "تم",
+        link: "الربط مع زرزور", linkHelp: "اختياري ويحتاج إنترنت. أضِف بوتاً إلى سيرفرك على zrzur.com، اسمح له بإرسال الرسائل وتغيير الاسم الظاهر، الصق رمزه هنا، ثم اربط كل غرفة بقناة. إذا انقطع النت تنتظر الرسائل في الصندوق.",
+        token: "رمز البوت", linkOff: "إيقاف الربط", channel: "رقم القناة على زرزور", advanced: "عناوين الخادم", linkNone: "الربط متوقف",
+        linkOn: b => "متصل" + (b ? " باسم " + b : ""), linkDown: "غير متصل، يعيد المحاولة", waiting: n => n + " رسالة تنتظر",
+        netUsed: b => "إنترنت اليوم: " + b, sureOff: "إيقاف الربط مع زرزور؟", badId: "رقم القناة 26 حرفاً ورقماً" },
+  en: { hall: "Hall", rooms: "Rooms", add: "Add", announce: "Announce to every PC", send: "Send",
+        accounts: "Accounts", settings: "Settings", save: "Save", roomName: "New room's name",
+        annText: "e.g. Tournament at 8", search: "Find a name", cafeName: "Café name",
+        all: "All PCs", free: "Nobody", notIn: "Not in a room", voiceOn: "Voice on", voiceOff: "Voice off",
+        online: n => n + " online", net: "Zero internet: everything stays on the café's network",
+        mute: "Mute", unmute: "Unmute", kick: "Remove", ban: "Ban", unban: "Unban", pin: "New PIN",
+        del: "Delete", rename: "Rename", sent: n => "Reached " + n + " PCs", newPin: "New PIN (4 to 8 digits):",
+        sure: "Delete this account and all its messages?", sureRoom: "Delete this room and its messages?", roomNew: "New name:",
+        noUsers: "No accounts yet", noPcs: "No PCs connected yet. Start Zrzur Café on the gaming PCs.", banned: "banned", inVoice: "in voice", muted: "muted", done: "Done",
+        link: "Link with Zrzur", linkHelp: "Optional, needs the internet. Add a bot to your server on zrzur.com, let it send messages and masquerade, paste its token here, then link each room with a channel. Messages wait on the box while the internet is down.",
+        token: "Bot token", linkOff: "Stop the link", channel: "Zrzur channel ID", advanced: "Server addresses", linkNone: "Link off",
+        linkOn: b => "Connected" + (b ? " as " + b : ""), linkDown: "Not connected, trying again", waiting: n => n + " waiting",
+        netUsed: b => "Internet today: " + b, sureOff: "Stop the link with Zrzur?", badId: "A channel ID is 26 letters and digits" },
+  de: { hall: "Saal", rooms: "Räume", add: "Hinzufügen", announce: "Ansage an alle PCs", send: "Senden",
+        accounts: "Konten", settings: "Einstellungen", save: "Speichern", roomName: "Name des neuen Raums",
+        annText: "z. B. Turnier um 20 Uhr", search: "Namen suchen", cafeName: "Name des Cafés",
+        all: "Alle PCs", free: "Niemand", notIn: "In keinem Raum", voiceOn: "Sprache an", voiceOff: "Sprache aus",
+        online: n => n + " online", net: "Null Internet: alles bleibt im Netz des Cafés",
+        mute: "Stumm", unmute: "Laut", kick: "Entfernen", ban: "Sperren", unban: "Entsperren", pin: "Neue PIN",
+        del: "Löschen", rename: "Umbenennen", sent: n => n + " PCs erreicht", newPin: "Neue PIN (4 bis 8 Ziffern):",
+        sure: "Dieses Konto und alle seine Nachrichten löschen?", sureRoom: "Diesen Raum und seine Nachrichten löschen?", roomNew: "Neuer Name:",
+        noUsers: "Noch keine Konten", noPcs: "Noch keine PCs verbunden. Starte Zrzur Café an den Spiel-PCs.", banned: "gesperrt", inVoice: "im Sprachraum", muted: "stumm", done: "Erledigt",
+        link: "Verbindung mit Zrzur", linkHelp: "Optional, braucht Internet. Füge deinem Server auf zrzur.com einen Bot hinzu, erlaube ihm Nachrichten senden und Maskieren, füge sein Token hier ein und verbinde dann jeden Raum mit einem Kanal. Ohne Internet warten die Nachrichten auf der Box.",
+        token: "Bot-Token", linkOff: "Verbindung trennen", channel: "Zrzur-Kanal-ID", advanced: "Serveradressen", linkNone: "Verbindung aus",
+        linkOn: b => "Verbunden" + (b ? " als " + b : ""), linkDown: "Nicht verbunden, neuer Versuch läuft", waiting: n => n + " wartend",
+        netUsed: b => "Internet heute: " + b, sureOff: "Verbindung mit Zrzur trennen?", badId: "Eine Kanal-ID hat 26 Buchstaben und Ziffern" },
+  fr: { hall: "Salle", rooms: "Salons", add: "Ajouter", announce: "Annonce à tous les PC", send: "Envoyer",
+        accounts: "Comptes", settings: "Réglages", save: "Enregistrer", roomName: "Nom du nouveau salon",
+        annText: "ex. Tournoi à 20 h", search: "Chercher un nom", cafeName: "Nom du café",
+        all: "Tous les PC", free: "Personne", notIn: "Dans aucun salon", voiceOn: "Voix active", voiceOff: "Voix coupée",
+        online: n => n + " en ligne", net: "Zéro internet : tout reste sur le réseau du café",
+        mute: "Rendre muet", unmute: "Rétablir", kick: "Retirer", ban: "Bannir", unban: "Débannir", pin: "Nouveau PIN",
+        del: "Supprimer", rename: "Renommer", sent: n => n + " PC atteints", newPin: "Nouveau PIN (4 à 8 chiffres) :",
+        sure: "Supprimer ce compte et tous ses messages ?", sureRoom: "Supprimer ce salon et ses messages ?", roomNew: "Nouveau nom :",
+        noUsers: "Pas encore de comptes", noPcs: "Aucun PC connecté. Lance Zrzur Café sur les PC de jeu.",
+        banned: "banni", inVoice: "en vocal", muted: "muet", done: "Fait",
+        link: "Lien avec Zrzur", linkHelp: "Facultatif, demande internet. Ajoute un bot à ton serveur sur zrzur.com, autorise-le à envoyer des messages et à changer de nom, colle son jeton ici, puis relie chaque salon à un canal. Sans internet, les messages attendent sur le boîtier.",
+        token: "Jeton du bot", linkOff: "Couper le lien", channel: "ID du canal Zrzur", advanced: "Adresses du serveur", linkNone: "Lien coupé",
+        linkOn: b => "Connecté" + (b ? " en tant que " + b : ""), linkDown: "Pas connecté, nouvel essai", waiting: n => n + " en attente",
+        netUsed: b => "Internet aujourd’hui : " + b, sureOff: "Couper le lien avec Zrzur ?", badId: "Un ID de canal fait 26 lettres et chiffres" },
+  es: { hall: "Sala", rooms: "Salas", add: "Añadir", announce: "Aviso a todos los PC", send: "Enviar",
+        accounts: "Cuentas", settings: "Ajustes", save: "Guardar", roomName: "Nombre de la sala nueva",
+        annText: "p. ej. Torneo a las 20:00", search: "Buscar un nombre", cafeName: "Nombre del café",
+        all: "Todos los PC", free: "Nadie", notIn: "En ninguna sala", voiceOn: "Voz activa", voiceOff: "Voz apagada",
+        online: n => n + " conectados", net: "Cero internet: todo queda en la red del café",
+        mute: "Silenciar", unmute: "Quitar silencio", kick: "Expulsar", ban: "Bloquear", unban: "Desbloquear", pin: "PIN nuevo",
+        del: "Borrar", rename: "Renombrar", sent: n => "Llegó a " + n + " PC", newPin: "PIN nuevo (4 a 8 números):",
+        sure: "¿Borrar esta cuenta y todos sus mensajes?", sureRoom: "¿Borrar esta sala y sus mensajes?", roomNew: "Nombre nuevo:",
+        noUsers: "Aún no hay cuentas", noPcs: "Ningún PC conectado. Abre Zrzur Café en los PC de juego.",
+        banned: "bloqueada", inVoice: "en voz", muted: "silenciado", done: "Hecho",
+        link: "Enlace con Zrzur", linkHelp: "Opcional, necesita internet. Añade un bot a tu servidor en zrzur.com, deja que envíe mensajes y cambie de nombre, pega aquí su token y enlaza cada sala con un canal. Sin internet, los mensajes esperan en la caja.",
+        token: "Token del bot", linkOff: "Quitar el enlace", channel: "ID del canal de Zrzur", advanced: "Direcciones del servidor", linkNone: "Enlace apagado",
+        linkOn: b => "Conectado" + (b ? " como " + b : ""), linkDown: "Sin conexión, reintentando", waiting: n => n + " en espera",
+        netUsed: b => "Internet hoy: " + b, sureOff: "¿Quitar el enlace con Zrzur?", badId: "Un ID de canal tiene 26 letras y números" },
+  ru: { hall: "Зал", rooms: "Комнаты", add: "Добавить", announce: "Объявление на все ПК", send: "Отправить",
+        accounts: "Аккаунты", settings: "Настройки", save: "Сохранить", roomName: "Название новой комнаты",
+        annText: "напр. Турнир в 20:00", search: "Найти имя", cafeName: "Название клуба",
+        all: "Все ПК", free: "Никого", notIn: "Не в комнате", voiceOn: "Голос включён", voiceOff: "Голос выключен",
+        online: n => n + " онлайн", net: "Ноль интернета: всё остаётся в сети клуба",
+        mute: "Заглушить", unmute: "Вернуть звук", kick: "Удалить", ban: "Заблокировать", unban: "Разблокировать", pin: "Новый PIN",
+        del: "Удалить", rename: "Переименовать", sent: n => "Дошло до " + n + " ПК", newPin: "Новый PIN (4–8 цифр):",
+        sure: "Удалить этот аккаунт и все его сообщения?", sureRoom: "Удалить эту комнату и её сообщения?", roomNew: "Новое название:",
+        noUsers: "Аккаунтов пока нет", noPcs: "ПК ещё не подключены. Запустите Zrzur Café на игровых ПК.",
+        banned: "заблокирован", inVoice: "в голосе", muted: "заглушён", done: "Готово",
+        link: "Связь с Zrzur", linkHelp: "Необязательно, нужен интернет. Добавьте бота на свой сервер на zrzur.com, разрешите ему отправлять сообщения и менять имя, вставьте сюда его токен и свяжите каждую комнату с каналом. Без интернета сообщения ждут на сервере клуба.",
+        token: "Токен бота", linkOff: "Отключить связь", channel: "ID канала Zrzur", advanced: "Адреса сервера", linkNone: "Связь выключена",
+        linkOn: b => "Подключено" + (b ? " как " + b : ""), linkDown: "Нет связи, пробуем снова", waiting: n => "Ждут: " + n,
+        netUsed: b => "Интернет сегодня: " + b, sureOff: "Отключить связь с Zrzur?", badId: "ID канала — 26 букв и цифр" },
+  zh: { hall: "大厅", rooms: "房间", add: "添加", announce: "向所有电脑发公告", send: "发送",
+        accounts: "账号", settings: "设置", save: "保存", roomName: "新房间名称",
+        annText: "例如：8 点开始比赛", search: "搜索名字", cafeName: "网吧名称",
+        all: "所有电脑", free: "无人", notIn: "不在房间里", voiceOn: "语音已开启", voiceOff: "语音已关闭",
+        online: n => n + " 人在线", net: "零流量：一切都在网吧局域网内",
+        mute: "禁言", unmute: "解除禁言", kick: "移出", ban: "封禁", unban: "解封", pin: "新 PIN",
+        del: "删除", rename: "改名", sent: n => "已送达 " + n + " 台电脑", newPin: "新 PIN（4 到 8 位数字）：",
+        sure: "删除这个账号及其所有消息？", sureRoom: "删除这个房间及其消息？", roomNew: "新名称：",
+        noUsers: "还没有账号", noPcs: "还没有电脑连接。请在游戏电脑上打开 Zrzur Café。",
+        banned: "已封禁", inVoice: "语音中", muted: "已禁言", done: "完成",
+        link: "与 Zrzur 同步", linkHelp: "可选，需要联网。在 zrzur.com 的服务器里添加一个机器人，允许它发消息和伪装名称，把它的令牌贴到这里，再把每个房间连到一个频道。断网时消息会在主机上等待。",
+        token: "机器人令牌", linkOff: "停止同步", channel: "Zrzur 频道 ID", advanced: "服务器地址", linkNone: "同步已关闭",
+        linkOn: b => "已连接" + (b ? "：" + b : ""), linkDown: "未连接，正在重试", waiting: n => n + " 条等待中",
+        netUsed: b => "今日流量：" + b, sureOff: "停止与 Zrzur 同步？", badId: "频道 ID 为 26 位字母和数字" },
+};
+let lang = localStorage.getItem("lang") || (navigator.language || "ar").slice(0, 2);
+if (!T[lang]) lang = "ar";
+let last = null;
+const $ = id => document.getElementById(id);
+const t = k => T[lang][k];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, method = "GET", body) {
+  const r = await fetch(path, { method, headers: { "x-owner": KEY, "content-type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error(r.status);
+  return r.status === 204 ? null : r.json();
+}
+function toast(text) { const e = $("toast"); e.textContent = text; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 2500); }
+
+function setLang(l) {
+  lang = l; localStorage.setItem("lang", l);
+  document.documentElement.lang = l; document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
+  document.querySelectorAll("[data-ph]").forEach(e => e.placeholder = t(e.dataset.ph));
+  $("lang").value = l;
+  if (last) draw(last);
+  if (lastLink) drawLink(lastLink);
+}
+
+function draw(s) {
+  last = s;
+  $("cafe").textContent = s.cafe;
+  document.title = s.cafe === "Zrzur Café" ? s.cafe : s.cafe + " · Zrzur Café";
+  if (document.activeElement !== $("cafe-name")) $("cafe-name").value = s.cafe;
+  $("voice").innerHTML = `<span class="dot" style="background:${s.voice_up ? "var(--ok)" : "var(--warn)"}"></span>${esc(s.voice_up ? t("voiceOn") : t("voiceOff"))}`;
+  const online = s.pcs.filter(p => p.user).length;
+  $("count").textContent = t("online")(online);
+  $("net").textContent = t("net");
+  const roomName = id => (s.rooms.find(r => r.id === id) || {}).name;
+  const muted = new Set(s.users.filter(u => u.owner_muted).map(u => u.id));
+  const pcs = [...s.pcs].sort((a, b) => (a.pc || "").localeCompare(b.pc || "", undefined, { numeric: true }));
+  $("hall").innerHTML = pcs.length ? pcs.map(p => `
+    <div class="pc ${p.user ? "" : "free"}">
+      <div class="name">${esc(p.pc || "PC")}</div>
+      <div class="who">${p.user ? esc(p.user.name) : esc(t("free"))}</div>
+      <div class="where">${p.voice ? "🔊 " + esc(roomName(p.voice)) : esc(t("notIn"))}${p.user && muted.has(p.user.id) ? " · " + esc(t("muted")) : ""}</div>
+      ${p.user ? `<div class="form" style="margin-top:8px">
+        <button class="${muted.has(p.user.id) ? "on" : ""}" onclick="mute(${p.user.id}, ${!muted.has(p.user.id)})">${esc(muted.has(p.user.id) ? t("unmute") : t("mute"))}</button>
+        <button class="danger" onclick="kick(${p.user.id})">${esc(t("kick"))}</button></div>` : ""}
+    </div>`).join("") : `<div class="empty">${esc(t("noPcs"))}</div>`;
+  $("rooms").innerHTML = s.rooms.map(r => `
+    <div class="row"><div class="n"><b>${esc(r.name)}</b>
+      <div class="voice">${r.voice.map(v => `<span>${esc(v.user.name)}${v.muted ? " · " + esc(t("muted")) : ""}</span>`).join("")}</div></div>
+      <button onclick="renameRoom(${r.id})">${esc(t("rename"))}</button>
+      <button class="danger" onclick="deleteRoom(${r.id})">${esc(t("del"))}</button></div>`).join("");
+  const sel = $("ann-pc"), keep = sel.value;
+  sel.innerHTML = `<option value="">${esc(t("all"))}</option>` + pcs.filter(p => p.pc).map(p => `<option>${esc(p.pc)}</option>`).join("");
+  sel.value = keep;
+  const q = $("search").value.trim().toLowerCase();
+  const users = s.users.filter(u => !q || u.name.toLowerCase().includes(q));
+  $("users").innerHTML = users.length ? users.map(u => `
+    <div class="row"><div class="n">${esc(u.name)} ${u.banned ? `<span class="sub">· ${esc(t("banned"))}</span>` : ""}</div>
+      <button onclick="ban(${u.id}, ${!u.banned})">${esc(u.banned ? t("unban") : t("ban"))}</button>
+      <button onclick="pin(${u.id})">${esc(t("pin"))}</button>
+      <button class="danger" onclick="del(${u.id})">${esc(t("del"))}</button></div>`).join("") : `<div class="empty">${esc(t("noUsers"))}</div>`;
+}
+
+const bytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
+let lastLink = null;
+function drawLink(z) {
+  lastLink = z;
+  const st = z.status, on = !!z.token;
+  const dot = !on ? "var(--muted, #888)" : st.online ? "var(--ok)" : "var(--warn)";
+  const words = !on ? t("linkNone") : st.online ? t("linkOn")(st.bot) : t("linkDown");
+  $("link-status").innerHTML = `<span class="dot" style="background:${dot}"></span>${esc(words)}` +
+    (on && z.waiting ? " · " + esc(t("waiting")(z.waiting)) : "");
+  $("link-status").title = on && !st.online ? st.error : "";
+  $("link-off").style.display = on ? "" : "none";
+  if (document.activeElement !== $("link-token")) { $("link-token").value = ""; $("link-token").placeholder = on ? t("token") + " " + z.token : t("token"); }
+  // with the link on, the header says how much internet it used today
+  $("net").textContent = on ? t("netUsed")(bytes(z.net_today)) : t("net");
+  $("link-api").placeholder = z.default_api; $("link-events").placeholder = z.default_events;
+  if (document.activeElement !== $("link-api")) $("link-api").value = z.api;
+  if (document.activeElement !== $("link-events")) $("link-events").value = z.events;
+  const rooms = last ? last.rooms : [];
+  const linked = Object.fromEntries(z.links.map(l => [l.room, l.channel]));
+  const editing = document.activeElement && document.activeElement.dataset.room;
+  if (on && !editing) {
+    $("link-rooms").innerHTML = rooms.map(r => `
+      <form class="row form" onsubmit="linkRoom(event, ${r.id})">
+        <div class="n">${esc(r.name)}</div>
+        <input data-room="${r.id}" dir="ltr" maxlength="26" spellcheck="false" style="width:16em;font-family:monospace"
+          placeholder="${esc(t("channel"))}" value="${esc(linked[r.id] || "")}">
+        <button>${esc(t("save"))}</button></form>`).join("");
+  } else if (!on) $("link-rooms").innerHTML = "";
+}
+window.linkRoom = (e, id) => {
+  e.preventDefault();
+  const c = e.target.querySelector("input").value.trim().toUpperCase();
+  if (c && !/^[0-9A-Z]{26}$/.test(c)) return toast("× " + t("badId"));
+  act(api(`/api/rooms/${id}/link`, "POST", { channel: c }));
+};
+$("link-form").onsubmit = e => {
+  e.preventDefault();
+  const v = $("link-token").value.trim();
+  if (v) act(api("/api/zrzur", "POST", { token: v }));
+  $("link-token").value = "";
+};
+$("link-off").onclick = () => { if (confirm(t("sureOff"))) act(api("/api/zrzur", "POST", { token: "" })); };
+$("link-urls").onsubmit = e => { e.preventDefault(); act(api("/api/zrzur", "POST", { api: $("link-api").value, events: $("link-events").value })); };
+
+async function refresh() {
+  try { draw(await api("/api/state")); } catch (e) {}
+  try { drawLink(await api("/api/zrzur")); } catch (e) {}
+}
+async function act(p) { try { await p; toast(t("done")); } catch (e) { toast("× " + e.message); } refresh(); }
+window.mute = (id, on) => act(api(`/api/users/${id}/mute`, "POST", { on }));
+window.kick = id => act(api(`/api/users/${id}/kick`, "POST"));
+window.ban = (id, on) => act(api(`/api/users/${id}/ban`, "POST", { on }));
+window.pin = id => { const p = prompt(t("newPin")); if (p) act(api(`/api/users/${id}/pin`, "POST", { pin: p.trim() })); };
+window.del = id => { if (confirm(t("sure"))) act(api(`/api/users/${id}`, "DELETE")); };
+window.renameRoom = id => { const n = prompt(t("roomNew")); if (n) act(api(`/api/rooms/${id}`, "POST", { name: n })); };
+window.deleteRoom = id => { if (confirm(t("sureRoom"))) act(api(`/api/rooms/${id}`, "DELETE")); };
+$("add-room").onsubmit = e => { e.preventDefault(); act(api("/api/rooms", "POST", { name: $("room-name").value })); $("room-name").value = ""; };
+$("rename").onsubmit = e => { e.preventDefault(); act(api("/api/cafe", "POST", { name: $("cafe-name").value })); };
+$("announce").onsubmit = async e => {
+  e.preventDefault();
+  try { const r = await api("/api/announce", "POST", { text: $("ann-text").value, pc: $("ann-pc").value || null });
+        toast(t("sent")(r.reached)); $("ann-text").value = ""; } catch (err) { toast("× " + err.message); }
+};
+$("search").oninput = () => last && draw(last);
+$("lang").onchange = e => setLang(e.target.value);
+setLang(lang);
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

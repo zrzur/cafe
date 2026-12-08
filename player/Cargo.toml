@@ -1,0 +1,43 @@
+[package]
+name = "zrzur-cafe-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zrzur Café player: chat and voice with everyone in the café, no internet"
+
+[[bin]]
+name = "zrzur-cafe"
+path = "src/main.rs"
+
+[dependencies]
+zrzur-cafe-proto = { path = "../crates/proto" }
+zrzur-rnnoise = { path = "../crates/rnnoise" }
+zrzur-hotkey = { path = "../crates/hotkey" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+log.workspace = true
+env_logger.workspace = true
+anyhow.workspace = true
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "unstable-winit-030"] }
+# the same voice stack as Zrzur Voice (WebRTC's echo control, Opus, RED)
+livekit = { version = "0.12", features = ["rustls-tls-native-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+livekit-protocol = "0.10.0"
+cpal = "0.18"
+deep-filter-rt = "0.2"
+ndarray = { version = "0.17", default-features = false, features = ["std"] }
+parking_lot = "0.12"
+futures-util = "0.3"
+tokio-tungstenite = "0.30"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[target.'cfg(windows)'.dev-dependencies]
+# the CPU-cost test in audio.rs
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

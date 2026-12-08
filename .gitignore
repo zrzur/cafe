@@ -1,0 +1,8 @@
+/target/
+*.log
+*.db
+*.db-*
+.env
+/dist/
+# third-party binaries are fetched for a release, not kept in git
+livekit-server*

@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = ["crates/proto", "crates/rnnoise", "crates/hotkey", "box", "player"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "process", "io-util", "signal"] }
+log = "0.4"
+env_logger = "0.11"
+anyhow = "1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# the sound runs every 10 ms and must never be late (see zrzur-voice)
+[profile.release.package.zrzur-cafe-player]
+opt-level = 3
+[profile.release.package.deep-filter-rt]
+opt-level = 3
+[profile.release.package.tract-core]
+opt-level = 3
+[profile.release.package.tract-linalg]
+opt-level = 3
+[profile.release.package.rustfft]
+opt-level = 3
+[profile.release.package.realfft]
+opt-level = 3

@@ -1,0 +1,34 @@
+Zrzur Café: voice and chat for everyone in one gaming café, on its own network
+
+Copyright (C) 2026 Zrzur contributors
+
+Written for Zrzur. Not based on any Stoat/Revolt client. The sound chain
+(player/src/audio.rs, player/src/voice.rs), crates/rnnoise and crates/hotkey
+come from Zrzur Voice (github.com/zrzur/voice), same authors, same license.
+
+License: GNU Affero General Public License, version 3 only (AGPL-3.0-only); see LICENSE.
+
+"Zrzur", "زرزور" and the Zrzur logo are trademarks of the Zrzur project
+and are not covered by the source code license.
+
+Main libraries (each keeps its own license; Cargo.lock lists every crate):
+
+- Slint (https://slint.dev), the user interface toolkit, used under the
+  GNU General Public License version 3 (combined with this AGPL-3.0 work
+  as both licenses allow, section 13).
+- LiveKit Rust SDK and its WebRTC build, Apache License 2.0.
+- LiveKit server (livekit-server.exe, shipped next to the box unchanged,
+  https://github.com/livekit/livekit), Apache License 2.0; its LICENSE file
+  is shipped with it.
+- nnnoiseless (a Rust port of RNNoise), BSD 3-Clause License; RNNoise
+  © Jean-Marc Valin, Xiph.Org Foundation.
+- deep-filter-rt (DeepFilterNet 3, © Hendrik Schröter), MIT or Apache-2.0;
+  tract (Sonos), MIT or Apache-2.0.
+- SQLite (bundled by rusqlite), public domain.
+- axum, tokio, reqwest, rustls, tokio-tungstenite, argon2, cpal and the
+  other crates in Cargo.lock, under MIT, Apache-2.0, BSD or ISC licenses.
+
+Bundled assets:
+
+- Hugeicons icon shapes (player/ui/app.slint), MIT License, © Hugeicons.
+- The Zrzur logo is the project's own artwork.

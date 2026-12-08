@@ -1,0 +1,221 @@
+//! Voice on the café's own network: the box runs a LiveKit server
+//! (`livekit-server.exe` next to the box, Apache-2.0) that only listens on the
+//! local network and never asks the internet for its address
+//! (`use_external_ip: false`, no STUN). Each player sends their voice to it
+//! once; it passes it on to the others in the room.
+//!
+//! The box makes the voice server's keys once and keeps them, and gives each
+//! player a short token for one room.
+
+use anyhow::{Context, Result};
+use base64::Engine;
+use hmac::{Hmac, Mac};
+use serde_json::json;
+use sha2::Sha256;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use tokio::process::{Child, Command};
+
+pub const VOICE_PORT: u16 = 7880;
+pub const VOICE_TCP: u16 = 7881;
+pub const UDP_FIRST: u16 = 50000;
+pub const UDP_LAST: u16 = 50200;
+
+#[derive(Clone)]
+pub struct Keys {
+    pub key: String,
+    pub secret: String,
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// The voice room's name for a box room
+pub fn room_name(room: i64) -> String {
+    format!("room-{room}")
+}
+
+pub fn identity(user: i64) -> String {
+    format!("u{user}")
+}
+
+/// A LiveKit access token (JWT, HS256)
+fn jwt(keys: &Keys, claims: serde_json::Value) -> String {
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let head = b64.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+    let body = b64.encode(claims.to_string());
+    let mut mac = Hmac::<Sha256>::new_from_slice(keys.secret.as_bytes()).expect("any key length");
+    mac.update(format!("{head}.{body}").as_bytes());
+    let sig = b64.encode(mac.finalize().into_bytes());
+    format!("{head}.{body}.{sig}")
+}
+
+/// A player's token for one room: six hours, may speak unless muted by the owner
+pub fn player_token(keys: &Keys, room: i64, user: i64, name: &str, may_speak: bool) -> String {
+    let t = now();
+    jwt(
+        keys,
+        json!({
+            "iss": keys.key,
+            "sub": identity(user),
+            "name": name,
+            "nbf": t - 10,
+            "exp": t + 6 * 3600,
+            "video": {
+                "room": room_name(room),
+                "roomJoin": true,
+                "canPublish": may_speak,
+                "canPublishSources": ["microphone"],
+                "canSubscribe": true,
+                "canPublishData": false
+            }
+        }),
+    )
+}
+
+fn admin_token(keys: &Keys, room: &str) -> String {
+    let t = now();
+    jwt(keys, json!({ "iss": keys.key, "nbf": t - 10, "exp": t + 60, "video": { "room": room, "roomAdmin": true } }))
+}
+
+/// The config file the voice server starts with
+pub fn config(keys: &Keys) -> String {
+    format!(
+        "port: {VOICE_PORT}
+bind_addresses:
+  - 0.0.0.0
+rtc:
+  tcp_port: {VOICE_TCP}
+  port_range_start: {UDP_FIRST}
+  port_range_end: {UDP_LAST}
+  # the café's network only: never ask the internet for our address
+  use_external_ip: false
+room:
+  auto_create: true
+  empty_timeout: 60
+  max_participants: 100
+logging:
+  level: warn
+keys:
+  {}: {}
+",
+        keys.key, keys.secret
+    )
+}
+
+/// The running voice server; stopped when dropped
+pub struct Server {
+    child: Option<Child>,
+    keys: Keys,
+    http: reqwest::Client,
+}
+
+/// Where the voice server program is: next to the box, or where `--livekit` says
+pub fn find_binary(given: Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(p) = given {
+        return p.exists().then_some(p);
+    }
+    let exe = std::env::current_exe().ok()?;
+    let name = if cfg!(windows) { "livekit-server.exe" } else { "livekit-server" };
+    let p = exe.parent()?.join(name);
+    p.exists().then_some(p)
+}
+
+impl Server {
+    pub async fn start(binary: &Path, data: &Path, keys: Keys) -> Result<Self> {
+        let conf = data.join("livekit.yaml");
+        std::fs::write(&conf, config(&keys)).context("write the voice server's config")?;
+        let mut cmd = Command::new(binary);
+        cmd.arg("--config").arg(&conf).stdout(Stdio::null()).stderr(Stdio::inherit()).kill_on_drop(true);
+        #[cfg(windows)]
+        {
+            // no console window of its own
+            cmd.creation_flags(0x0800_0000);
+        }
+        let child = cmd.spawn().with_context(|| format!("start {}", binary.display()))?;
+        let server = Server { child: Some(child), keys, http: reqwest::Client::new() };
+        // ready when its port answers
+        for _ in 0..50 {
+            if tokio::net::TcpStream::connect(("127.0.0.1", VOICE_PORT)).await.is_ok() {
+                return Ok(server);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        anyhow::bail!("the voice server did not start")
+    }
+
+    /// Without a voice server (tests): tokens only
+    pub fn none(keys: Keys) -> Self {
+        Server { child: None, keys, http: reqwest::Client::new() }
+    }
+
+    pub fn running(&mut self) -> bool {
+        match &mut self.child {
+            Some(c) => matches!(c.try_wait(), Ok(None)),
+            None => false,
+        }
+    }
+
+    pub fn keys(&self) -> &Keys {
+        &self.keys
+    }
+
+    async fn call(&self, method: &str, room: &str, body: serde_json::Value) -> Result<()> {
+        let url = format!("http://127.0.0.1:{VOICE_PORT}/twirp/livekit.RoomService/{method}");
+        let r = self.http.post(url).bearer_auth(admin_token(&self.keys, room)).json(&body).send().await?;
+        if !r.status().is_success() {
+            anyhow::bail!("{method}: {}", r.status());
+        }
+        Ok(())
+    }
+
+    /// The owner mutes (or lets speak again) someone in a room's voice
+    pub async fn set_may_speak(&self, room: i64, user: i64, may: bool) -> Result<()> {
+        let room = room_name(room);
+        self.call(
+            "UpdateParticipant",
+            &room,
+            json!({ "room": room, "identity": identity(user), "permission": { "canPublish": may, "canSubscribe": true, "canPublishSources": [2] } }),
+        )
+        .await
+    }
+
+    /// Take someone out of a room's voice
+    pub async fn remove(&self, room: i64, user: i64) -> Result<()> {
+        let room = room_name(room);
+        self.call("RemoveParticipant", &room, json!({ "room": room, "identity": identity(user) })).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_are_signed_for_one_room() {
+        let keys = Keys { key: "APIk".into(), secret: "s".repeat(32) };
+        let t = player_token(&keys, 7, 3, "ماهر", true);
+        let parts: Vec<&str> = t.split('.').collect();
+        assert_eq!(parts.len(), 3);
+        let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[1]).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["video"]["room"], "room-7");
+        assert_eq!(v["sub"], "u3");
+        assert_eq!(v["iss"], "APIk");
+        // the signature checks out with the secret, and not with another
+        let mut mac = Hmac::<Sha256>::new_from_slice(keys.secret.as_bytes()).unwrap();
+        mac.update(format!("{}.{}", parts[0], parts[1]).as_bytes());
+        mac.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[2]).unwrap()).unwrap();
+        let mut other = Hmac::<Sha256>::new_from_slice(b"another").unwrap();
+        other.update(format!("{}.{}", parts[0], parts[1]).as_bytes());
+        assert!(other.verify_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[2]).unwrap()).is_err());
+    }
+
+    #[test]
+    fn the_voice_server_stays_on_the_local_network() {
+        let c = config(&Keys { key: "k".into(), secret: "s".into() });
+        assert!(c.contains("use_external_ip: false"));
+        assert!(!c.contains("stun"));
+    }
+}
