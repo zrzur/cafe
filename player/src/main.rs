@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use words::Lang;
-use zrzur_cafe_proto::{Message, Person, Problem, Room, Settings, ToBox, ToPlayer, User};
+use zrzur_cafe_proto::{self as proto, Message, Person, Problem, Room, Settings, ToBox, ToPlayer, User};
 use zrzur_hotkey::{Combo, Input};
 
 slint::include_modules!();
@@ -67,6 +67,14 @@ enum Cmd {
     MicTest,
     TestSound,
     SettingsOpen(bool),
+    /// Make a room of my own: name, how many may join (0 any), locked
+    NewRoom(String, i32, bool),
+    /// My room: locked to newcomers or open again
+    LockRoom(bool),
+    /// My room: how many may join (0 any)
+    RoomLimit(i32),
+    /// Close my room
+    CloseRoom,
 }
 
 struct Args {
@@ -159,6 +167,8 @@ struct App {
     volumes_dirty: bool,
     /// The open room shows its call (not its chat)
     view_voice: bool,
+    /// The café's voice quality (from the box), bits per second
+    bitrate: u32,
     /// Rooms with messages not seen yet
     unread: HashSet<i64>,
     search: String,
@@ -268,6 +278,13 @@ impl App {
                 }
             }
         });
+    }
+
+    /// The open room, when I made it
+    fn my_room(&self) -> Option<i64> {
+        let me = self.me.as_ref()?.id;
+        let r = self.rooms.iter().find(|r| Some(r.id) == self.selected)?;
+        (r.made_by.as_ref()?.id == me).then_some(r.id)
     }
 
     fn end_call(&mut self) {
@@ -510,6 +527,27 @@ impl App {
                     self.stop_mic_test();
                 }
             }
+            Cmd::NewRoom(name, limit, locked) => {
+                if self.mic_test.is_some() {
+                    self.stop_mic_test();
+                }
+                self.send(ToBox::CreateRoom { name, limit: limit.clamp(0, proto::ROOM_LIMIT_MAX as i32) as u8, locked });
+            }
+            Cmd::LockRoom(on) => {
+                if let Some(room) = self.my_room() {
+                    self.send(ToBox::EditRoom { room, name: None, limit: None, locked: Some(on) });
+                }
+            }
+            Cmd::RoomLimit(n) => {
+                if let Some(room) = self.my_room() {
+                    self.send(ToBox::EditRoom { room, name: None, limit: Some(n.clamp(0, proto::ROOM_LIMIT_MAX as i32) as u8), locked: None });
+                }
+            }
+            Cmd::CloseRoom => {
+                if let Some(room) = self.my_room() {
+                    self.send(ToBox::CloseRoom { room });
+                }
+            }
             Cmd::Join(room) => {
                 // joining shows the call
                 self.selected = Some(room);
@@ -645,7 +683,16 @@ impl App {
                         self.end_call();
                         self.announcement = words::problem(self.lang, problem);
                     }
-                    Problem::Muted | Problem::MessageLong | Problem::NoSuchRoom if self.stage == 2 => {
+                    Problem::Muted | Problem::MessageLong | Problem::NoSuchRoom | Problem::TooManyRooms | Problem::RoomsOff | Problem::NotYourRoom
+                        if self.stage == 2 =>
+                    {
+                        self.announcement = words::problem(self.lang, problem);
+                    }
+                    Problem::RoomFull | Problem::RoomLocked if self.stage == 2 => {
+                        // the join was refused: not in that room's voice
+                        if self.call.is_none() {
+                            self.voice_room = None;
+                        }
                         self.announcement = words::problem(self.lang, problem);
                     }
                     _ => {}
@@ -687,7 +734,18 @@ impl App {
                 self.messages.insert(room, vec![]);
                 self.unread.remove(&room);
             }
-            ToPlayer::Voice { room, port, token } => {
+            ToPlayer::RoomMade { room } => {
+                // the box puts me in it right away: open its call
+                self.end_call();
+                self.voice_room = Some(room);
+                self.selected = Some(room);
+                self.view_voice = true;
+                self.messages.entry(room).or_default();
+            }
+            ToPlayer::Voice { room, port, token, bitrate } => {
+                if bitrate > 0 {
+                    self.bitrate = bitrate;
+                }
                 if self.voice_room != Some(room) || self.call.is_some() {
                     // a fresh token for the room we are already in (after reconnecting)
                     return;
@@ -697,6 +755,7 @@ impl App {
                 self.call_generation += 1;
                 let g = self.call_generation;
                 let (tx, shared, devices) = (self.tx.clone(), self.shared.clone(), self.devices());
+                let rate = if self.bitrate > 0 { self.bitrate as u64 } else { 96_000 };
                 tokio::spawn(async move {
                     let (etx, mut erx) = mpsc::unbounded_channel();
                     let r = voice::Call::connect(
@@ -706,8 +765,8 @@ impl App {
                         shared,
                         devices,
                         HashMap::new(),
-                        // the café's network has room: the Zrzur app's voice rate
-                        voice::Quality { bitrate: 64_000, music: false },
+                        // the café's network has room: the rate the café chose
+                        voice::Quality { bitrate: rate, music: false },
                         etx,
                     )
                     .await;
@@ -733,6 +792,33 @@ impl App {
         let me_id = self.me.as_ref().map(|u| u.id);
         let speaking = |id: i64| self.speakers.contains(&format!("u{id}"));
         let room_name = |id: i64| self.rooms.iter().find(|r| r.id == id).map(|r| r.name.clone()).unwrap_or_default();
+        // a room's people: the café's, then those who join from Zrzur
+        let members_of = |r: &Room| -> Vec<VoiceMember> {
+            let mut v: Vec<VoiceMember> = r
+                .voice
+                .iter()
+                .map(|v| VoiceMember {
+                    name: v.user.name.clone().into(),
+                    tint: tint(v.user.id),
+                    muted: v.muted,
+                    deafened: v.deafened,
+                    speaking: speaking(v.user.id),
+                    me: Some(v.user.id) == me_id,
+                    outside: false,
+                })
+                .collect();
+            v.extend(r.outside.iter().map(|n| VoiceMember {
+                name: n.clone().into(),
+                tint: Color::from_rgb_u8(0x8B, 0x93, 0xB5),
+                muted: false,
+                deafened: false,
+                // the box carries everyone from Zrzur as one voice, "zrzur"
+                speaking: self.speakers.contains(zrzur_cafe_proto::BRIDGE_ID),
+                me: false,
+                outside: true,
+            }));
+            v
+        };
         let rooms: Vec<RoomData> = self
             .rooms
             .iter()
@@ -742,18 +828,13 @@ impl App {
                 selected: Some(r.id) == self.selected,
                 mine: Some(r.id) == self.voice_room,
                 unread: self.unread.contains(&r.id),
-                members: r
-                    .voice
-                    .iter()
-                    .map(|v| VoiceMember {
-                        name: v.user.name.clone().into(),
-                        tint: tint(v.user.id),
-                        muted: v.muted,
-                        deafened: v.deafened,
-                        speaking: speaking(v.user.id),
-                        me: Some(v.user.id) == me_id,
-                    })
-                    .collect::<Vec<_>>(),
+                made: r.made_by.is_some(),
+                owned: r.made_by.as_ref().is_some_and(|u| Some(u.id) == me_id),
+                maker: r.made_by.as_ref().map(|u| u.name.clone()).unwrap_or_default().into(),
+                locked: r.locked,
+                limit: r.limit as i32,
+                linked: r.linked,
+                members: members_of(r),
             })
             .collect();
         // where each person's voice is
@@ -797,21 +878,32 @@ impl App {
         }
         let people: Vec<PersonRow> = people.into_iter().map(|(_, p)| p).collect();
         // the open room's call
-        let tiles: Vec<VoiceMember> = self
-            .selected
-            .and_then(|s| self.rooms.iter().find(|r| r.id == s))
+        let sel = self.selected.and_then(|s| self.rooms.iter().find(|r| r.id == s));
+        let tiles: Vec<VoiceMember> = sel.map(members_of).unwrap_or_default();
+        // the open room as its header shows it; may I go in?
+        let here = self.voice_room.is_some() && self.voice_room == self.selected;
+        let room_info = sel
             .map(|r| {
-                r.voice
-                    .iter()
-                    .map(|v| VoiceMember {
-                        name: v.user.name.clone().into(),
-                        tint: tint(v.user.id),
-                        muted: v.muted,
-                        deafened: v.deafened,
-                        speaking: speaking(v.user.id),
-                        me: Some(v.user.id) == me_id,
-                    })
-                    .collect()
+                let owned = r.made_by.as_ref().is_some_and(|u| Some(u.id) == me_id);
+                let blocked = if here || owned {
+                    0
+                } else if r.locked {
+                    1
+                } else if r.limit > 0 && r.voice.len() >= r.limit as usize {
+                    2
+                } else {
+                    0
+                };
+                RoomInfo {
+                    made: r.made_by.is_some(),
+                    owned,
+                    maker: r.made_by.as_ref().map(|u| u.name.clone()).unwrap_or_default().into(),
+                    locked: r.locked,
+                    limit: r.limit as i32,
+                    linked: r.linked,
+                    blocked,
+                    count: (r.voice.len() + r.outside.len()) as i32,
+                }
             })
             .unwrap_or_default();
         let needle = self.search.trim().to_lowercase();
@@ -867,7 +959,8 @@ impl App {
             view_voice: self.view_voice,
             selected_room: self.selected.unwrap_or(-1) as i32,
             call_room: self.voice_room.unwrap_or(-1) as i32,
-            here: self.voice_room.is_some() && self.voice_room == self.selected,
+            here,
+            room_info,
             inputs,
             outputs,
             input_index,
@@ -972,6 +1065,12 @@ struct RoomData {
     selected: bool,
     mine: bool,
     unread: bool,
+    made: bool,
+    owned: bool,
+    maker: SharedString,
+    locked: bool,
+    limit: i32,
+    linked: bool,
     members: Vec<VoiceMember>,
 }
 
@@ -984,6 +1083,7 @@ struct View {
     selected_room: i32,
     call_room: i32,
     here: bool,
+    room_info: RoomInfo,
     inputs: Vec<SharedString>,
     outputs: Vec<SharedString>,
     input_index: i32,
@@ -1035,7 +1135,20 @@ impl View {
         let rooms: Vec<RoomRow> = self
             .rooms
             .into_iter()
-            .map(|r| RoomRow { id: r.id, name: r.name, selected: r.selected, mine: r.mine, unread: r.unread, members: ModelRc::new(VecModel::from(r.members)) })
+            .map(|r| RoomRow {
+                id: r.id,
+                name: r.name,
+                selected: r.selected,
+                mine: r.mine,
+                unread: r.unread,
+                made: r.made,
+                owned: r.owned,
+                maker: r.maker,
+                locked: r.locked,
+                limit: r.limit,
+                linked: r.linked,
+                members: ModelRc::new(VecModel::from(r.members)),
+            })
             .collect();
         g.set_rooms(ModelRc::new(VecModel::from(rooms)));
         g.set_messages(ModelRc::new(VecModel::from(self.msgs)));
@@ -1069,6 +1182,7 @@ impl View {
         g.set_selected_room(self.selected_room);
         g.set_call_room(self.call_room);
         g.set_here(self.here);
+        g.set_room_info(self.room_info);
         g.set_inputs(ModelRc::new(VecModel::from(self.inputs)));
         g.set_outputs(ModelRc::new(VecModel::from(self.outputs)));
         g.set_input_index(self.input_index);
@@ -1157,6 +1271,14 @@ fn main() -> anyhow::Result<()> {
         g.on_set_speaker(move |v| drop(t.send(Cmd::SetSpeaker(v))));
         let t = tx.clone();
         g.on_open_voice(move |r| drop(t.send(Cmd::OpenVoice(r as i64))));
+        let t = tx.clone();
+        g.on_create_room(move |name, limit, locked| drop(t.send(Cmd::NewRoom(name.to_string(), limit, locked))));
+        let t = tx.clone();
+        g.on_lock_room(move |on| drop(t.send(Cmd::LockRoom(on))));
+        let t = tx.clone();
+        g.on_room_limit(move |n| drop(t.send(Cmd::RoomLimit(n))));
+        let t = tx.clone();
+        g.on_close_room(move || drop(t.send(Cmd::CloseRoom)));
         let t = tx.clone();
         g.on_search(move |s| drop(t.send(Cmd::Search(s.to_string()))));
         let t = tx.clone();
@@ -1350,6 +1472,7 @@ fn main() -> anyhow::Result<()> {
         own_level: None,
         volumes_dirty: true,
         view_voice: false,
+        bitrate: 0,
         unread: HashSet::new(),
         search: String::new(),
         input: String::new(),

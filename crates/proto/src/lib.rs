@@ -78,6 +78,12 @@ pub enum ToBox {
     VoiceState { muted: bool, deafened: bool },
     /// Keep these settings in my account (they follow me to any PC)
     SaveSettings { settings: Settings },
+    /// Make a voice room of my own (closes by itself once empty); I go in
+    CreateRoom { name: String, limit: u8, locked: bool },
+    /// Change my room: name, how many may join (0 any), locked to newcomers
+    EditRoom { room: i64, name: Option<String>, limit: Option<u8>, locked: Option<bool> },
+    /// Close my room: everyone in it leaves
+    CloseRoom { room: i64 },
     Ping,
 }
 
@@ -105,8 +111,17 @@ pub enum ToPlayer {
     Deleted { room: i64, message: i64 },
     /// The owner emptied a room's chat
     Cleared { room: i64 },
-    /// Connect to the box's voice server (`ws://<box>:<port>`) with this
-    Voice { room: i64, port: u16, token: String },
+    /// Connect to the box's voice server (`ws://<box>:<port>`) with this.
+    /// `bitrate`: the voice quality the café chose (bits per second; 0 the app's own)
+    Voice {
+        room: i64,
+        port: u16,
+        token: String,
+        #[serde(default)]
+        bitrate: u32,
+    },
+    /// The room you made is ready (the app opens it)
+    RoomMade { room: i64 },
     VoiceLeft,
     /// From the café owner, shown to everyone (or to one PC)
     Announcement { text: String },
@@ -137,6 +152,16 @@ pub enum Problem {
     OldApp,
     VoiceDown,
     Banned,
+    /// That room is full
+    RoomFull,
+    /// That room's maker locked it
+    RoomLocked,
+    /// You already have a room open, or the café has as many as it allows
+    TooManyRooms,
+    /// The café does not let players make rooms
+    RoomsOff,
+    /// Only the room's maker may do that
+    NotYourRoom,
 }
 
 /// A player's own settings, kept on the box (café PCs forget everything)
@@ -185,7 +210,28 @@ pub struct Room {
     pub name: String,
     /// People in this room's voice
     pub voice: Vec<Voice>,
+    /// A room a player made (a voice room only; it closes once empty)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<User>,
+    /// Closed to newcomers by its maker
+    #[serde(default)]
+    pub locked: bool,
+    /// How many may be in its voice (0: no limit)
+    #[serde(default)]
+    pub limit: u8,
+    /// Linked with a Zrzur voice channel: people outside the café hear it
+    #[serde(default)]
+    pub linked: bool,
+    /// People in the linked Zrzur channel now (their names there)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outside: Vec<String>,
 }
+
+/// Longest room name; how many may be in a player's room
+/// The voice identity the box uses to carry a linked Zrzur channel into a café room
+pub const BRIDGE_ID: &str = "zrzur";
+pub const ROOM_NAME_MAX: usize = 30;
+pub const ROOM_LIMIT_MAX: u8 = 10;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Voice {
@@ -238,5 +284,14 @@ mod tests {
         let s = serde_json::to_string(&m).unwrap();
         assert_eq!(s, r#"{"t":"say","room":3,"text":"هلا"}"#);
         assert_eq!(serde_json::from_str::<ToBox>(&s).unwrap(), m);
+    }
+
+    #[test]
+    fn an_older_box_room_still_reads() {
+        // a box from before player rooms sends rooms without the new fields
+        let r: Room = serde_json::from_str(r#"{"id":1,"name":"Lobby","voice":[]}"#).unwrap();
+        assert_eq!((r.made_by, r.locked, r.limit, r.linked), (None, false, 0, false));
+        let v: ToPlayer = serde_json::from_str(r#"{"t":"voice","room":1,"port":7880,"token":"x"}"#).unwrap();
+        assert!(matches!(v, ToPlayer::Voice { bitrate: 0, .. }));
     }
 }

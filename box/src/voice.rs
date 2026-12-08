@@ -41,7 +41,7 @@ pub fn identity(user: i64) -> String {
 }
 
 /// A LiveKit access token (JWT, HS256)
-fn jwt(keys: &Keys, claims: serde_json::Value) -> String {
+pub fn jwt(keys: &Keys, claims: serde_json::Value) -> String {
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let head = b64.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
     let body = b64.encode(claims.to_string());
@@ -70,6 +70,24 @@ pub fn player_token(keys: &Keys, room: i64, user: i64, name: &str, may_speak: bo
                 "canSubscribe": true,
                 "canPublishData": false
             }
+        }),
+    )
+}
+
+/// The bridge's token for a room: it brings the voices from Zrzur in and
+/// takes the café's out (identity `zrzur`)
+pub fn bridge_token(keys: &Keys, room: i64) -> String {
+    let t = now();
+    jwt(
+        keys,
+        json!({
+            "iss": keys.key,
+            "sub": crate::bridge::IDENTITY,
+            "name": "Zrzur",
+            "nbf": t - 10,
+            "exp": t + 24 * 3600,
+            "video": { "room": room_name(room), "roomJoin": true, "canPublish": true,
+                       "canPublishSources": ["microphone"], "canSubscribe": true, "canPublishData": false }
         }),
     )
 }
@@ -109,6 +127,8 @@ pub struct Server {
     child: Option<Child>,
     keys: Keys,
     http: reqwest::Client,
+    /// Tests: say it runs without a voice server (calls to it just fail)
+    pretend: bool,
 }
 
 /// Where the voice server program is: next to the box, or where `--livekit` says
@@ -208,7 +228,7 @@ impl Server {
             #[cfg(windows)]
             bind_to_box(pid);
         }
-        let server = Server { child: Some(child), keys, http: reqwest::Client::new() };
+        let server = Server { child: Some(child), keys, http: reqwest::Client::new(), pretend: false };
         // ready when its port answers
         for _ in 0..50 {
             if port_open().await {
@@ -221,18 +241,28 @@ impl Server {
 
     /// Without a voice server (tests): tokens only
     pub fn none(keys: Keys) -> Self {
-        Server { child: None, keys, http: reqwest::Client::new() }
+        Server { child: None, keys, http: reqwest::Client::new(), pretend: false }
+    }
+
+    /// Tests: a voice server that "runs" (tokens are handed out)
+    pub fn pretend(keys: Keys) -> Self {
+        Server { child: None, keys, http: reqwest::Client::new(), pretend: true }
     }
 
     pub fn running(&mut self) -> bool {
         match &mut self.child {
             Some(c) => matches!(c.try_wait(), Ok(None)),
-            None => false,
+            None => self.pretend,
         }
     }
 
     pub fn keys(&self) -> &Keys {
         &self.keys
+    }
+
+    /// A handle for calls made later from a task (the state's lock released)
+    pub fn handle(&self) -> Server {
+        Server { child: None, keys: self.keys.clone(), http: self.http.clone(), pretend: self.pretend }
     }
 
     async fn call(&self, method: &str, room: &str, body: serde_json::Value) -> Result<()> {
@@ -253,6 +283,12 @@ impl Server {
             json!({ "room": room, "identity": identity(user), "permission": { "canPublish": may, "canSubscribe": true, "canPublishSources": [2] } }),
         )
         .await
+    }
+
+    /// End a room's voice for everyone in it (a player's room that closed)
+    pub async fn close_room(&self, room: i64) -> Result<()> {
+        let room = room_name(room);
+        self.call("DeleteRoom", &room, json!({ "room": room })).await
     }
 
     /// Take someone out of a room's voice

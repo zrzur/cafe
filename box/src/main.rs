@@ -91,6 +91,17 @@ async fn main() -> Result<()> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let link = hub.0.lock().await.link.clone();
     tokio::spawn(zrzur_cafe_box::zrzur::run(hub.clone(), link));
+    // voice across to Zrzur, for rooms the owner linked
+    tokio::spawn(zrzur_cafe_box::bridge::run(hub.clone()));
+    // player rooms left empty close by themselves
+    let ticker = hub.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(5));
+        loop {
+            every.tick().await;
+            ticker.tick().await;
+        }
+    });
 
     let players = tokio::net::TcpListener::bind(("0.0.0.0", BOX_PORT)).await.with_context(|| format!("port {BOX_PORT} is taken: is another box running?"))?;
     let owners = tokio::net::TcpListener::bind(("127.0.0.1", OWNER_PORT)).await.with_context(|| format!("port {OWNER_PORT} is taken"))?;

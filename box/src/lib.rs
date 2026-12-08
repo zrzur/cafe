@@ -2,6 +2,7 @@
 //! network find it, sign in, chat and talk in rooms; the owner runs it from
 //! the owner screen on the same PC. Nothing here needs the internet.
 
+pub mod bridge;
 pub mod db;
 pub mod discover;
 pub mod hub;

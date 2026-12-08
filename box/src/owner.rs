@@ -41,6 +41,7 @@ pub fn routes(owner: Owner) -> Router {
         .route("/api/state", get(state))
         .route("/api/announce", post(announce))
         .route("/api/cafe", post(rename_cafe))
+        .route("/api/settings", post(set_settings))
         .route("/api/rooms", post(add_room))
         .route("/api/rooms/{id}", post(rename_room).delete(delete_room))
         .route("/api/users/{id}/mute", post(mute))
@@ -50,6 +51,7 @@ pub fn routes(owner: Owner) -> Router {
         .route("/api/users/{id}", delete(delete_user))
         .route("/api/zrzur", get(zrzur_state).post(zrzur_set))
         .route("/api/rooms/{id}/link", post(link_room))
+        .route("/api/rooms/{id}/voice-link", post(voice_link))
         .route("/api/rooms/{id}/messages", get(room_messages).delete(clear_room))
         .route("/api/messages/{id}", delete(delete_message))
         .with_state(owner)
@@ -145,10 +147,15 @@ async fn state(State(o): State<Owner>, h: HeaderMap, Query(q): Query<Since>) -> 
         .collect();
     let counts: std::collections::HashMap<i64, i64> = s.db.message_counts().unwrap_or_default().into_iter().collect();
     let links: std::collections::HashMap<i64, String> = s.db.links().unwrap_or_default().into_iter().collect();
+    let voice_links: std::collections::HashSet<i64> = s.db.voice_links().unwrap_or_default().into_iter().map(|(r, _)| r).collect();
     let rooms: Vec<_> = s
         .rooms_now()
         .into_iter()
-        .map(|r| json!({ "id": r.id, "name": r.name, "voice": r.voice, "messages": counts.get(&r.id).copied().unwrap_or(0), "linked": links.contains_key(&r.id) }))
+        .map(|r| {
+            json!({ "id": r.id, "name": r.name, "voice": r.voice, "messages": counts.get(&r.id).copied().unwrap_or(0),
+                    "linked": links.contains_key(&r.id), "made_by": r.made_by, "locked": r.locked, "limit": r.limit,
+                    "voice_linked": voice_links.contains(&r.id), "outside": r.outside, "bridge_error": s.bridge_error.get(&r.id) })
+        })
         .collect();
     let today = q.today.unwrap_or_else(|| crate::hub::unix_now() - 86400);
     let in_voice = s.conns.values().filter(|c| c.user.is_some() && c.voice.is_some()).count();
@@ -162,8 +169,10 @@ async fn state(State(o): State<Owner>, h: HeaderMap, Query(q): Query<Since>) -> 
         "link_on": s.link.status.lock().configured,
     });
     let activity: Vec<_> = s.activity.iter().rev().take(80).cloned().collect();
+    let settings = json!({ "bitrate": s.bitrate(), "player_rooms": s.player_rooms() });
     Json(json!({
         "cafe": s.cafe,
+        "settings": settings,
         "voice_up": voice_up,
         "pcs": pcs,
         "rooms": rooms,
@@ -263,6 +272,34 @@ async fn rename_cafe(State(o): State<Owner>, h: HeaderMap, Json(n): Json<Name>) 
     StatusCode::NO_CONTENT.into_response()
 }
 
+#[derive(Deserialize)]
+struct CafeSettings {
+    bitrate: Option<u32>,
+    player_rooms: Option<bool>,
+}
+
+/// The voice qualities the owner may choose (bits per second)
+pub const BITRATES: [u32; 3] = [64_000, 96_000, 128_000];
+
+async fn set_settings(State(o): State<Owner>, h: HeaderMap, Json(c): Json<CafeSettings>) -> Response {
+    if let Err(r) = allowed(&o, &h) {
+        return r;
+    }
+    let mut s = o.hub.0.lock().await;
+    if let Some(b) = c.bitrate {
+        if !BITRATES.contains(&b) {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        let _ = s.db.set_setting("voice_bitrate", &b.to_string());
+        s.log("quality", "", "", &format!("{}", b / 1000));
+    }
+    if let Some(on) = c.player_rooms {
+        let _ = s.db.set_setting("player_rooms", if on { "1" } else { "0" });
+        s.log(if on { "rooms_on" } else { "rooms_off" }, "", "", "");
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
 async fn add_room(State(o): State<Owner>, h: HeaderMap, Json(n): Json<Name>) -> Response {
     if let Err(r) = allowed(&o, &h) {
         return r;
@@ -297,6 +334,11 @@ async fn delete_room(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>) 
         return r;
     }
     let mut s = o.hub.0.lock().await;
+    // a room a player made: closed as its maker would
+    if s.temp.contains_key(&id) {
+        s.close_temp(id);
+        return StatusCode::NO_CONTENT.into_response();
+    }
     // people in its voice leave it first
     let in_room: Vec<u64> = s.conns.iter().filter(|(_, c)| c.voice == Some(id)).map(|(k, _)| *k).collect();
     for k in in_room {
@@ -425,7 +467,7 @@ async fn zrzur_state(State(o): State<Owner>, h: HeaderMap) -> Response {
     let s = o.hub.0.lock().await;
     let token = s.db.setting("zrzur_token").ok().flatten().unwrap_or_default();
     // the token itself never leaves the box again: its last letters only
-    let hint: String = if token.is_empty() { String::new() } else { format!("â€¦{}", token.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<String>()) };
+    let hint: String = if token.is_empty() { String::new() } else { format!("…{}", token.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<String>()) };
     let links: Vec<_> = s.db.links().unwrap_or_default().into_iter().map(|(room, channel)| json!({ "room": room, "channel": channel })).collect();
     let status = s.link.status.lock().clone();
     Json(json!({
@@ -515,6 +557,28 @@ async fn link_room(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>, Js
     }
     let _ = s.db.set_link(id, &channel);
     s.link.restart.notify_one();
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// The room's voice too goes to its linked channel (a Zrzur voice channel)
+async fn voice_link(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>, Json(f): Json<Flag>) -> Response {
+    if let Err(r) = allowed(&o, &h) {
+        return r;
+    }
+    let mut s = o.hub.0.lock().await;
+    if !s.db.set_link_voice(id, f.on).unwrap_or(false) {
+        // link the room with a channel first
+        return StatusCode::CONFLICT.into_response();
+    }
+    // players see the change at once (the bridge catches up within 2 s)
+    if f.on {
+        s.outside.entry(id).or_default();
+    } else {
+        s.outside.remove(&id);
+    }
+    s.send_rooms();
+    let name = s.room_name(id);
+    s.log(if f.on { "voice_linked" } else { "voice_unlinked" }, "", "", &name);
     StatusCode::NO_CONTENT.into_response()
 }
 

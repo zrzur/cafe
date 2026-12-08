@@ -35,6 +35,23 @@ pub struct Activity {
     pub detail: String,
 }
 
+/// A voice room a player made
+#[derive(Debug, Clone)]
+pub struct TempRoom {
+    pub maker: User,
+    pub locked: bool,
+    pub limit: u8,
+    /// Since when nobody is in its voice
+    pub empty_since: Option<Instant>,
+}
+
+/// How long a player's room stays open with nobody in it
+const TEMP_EMPTY: Duration = Duration::from_secs(60);
+/// Player rooms open at once, in the whole café
+const TEMP_MAX: usize = 20;
+/// The voice quality when the owner chose none (bits per second)
+pub const BITRATE_DEFAULT: u32 = 96_000;
+
 /// Lines kept in the activity list
 const ACTIVITY: usize = 300;
 
@@ -61,12 +78,33 @@ pub struct State {
     pub link: crate::zrzur::Link,
     /// What happened lately, newest last (for the owner)
     pub activity: std::collections::VecDeque<Activity>,
+    /// Rooms players made, by room id
+    pub temp: HashMap<i64, TempRoom>,
+    /// Café rooms whose voice is linked with Zrzur, and who is in the Zrzur
+    /// channel now (filled by the voice bridge)
+    pub outside: HashMap<i64, Vec<String>>,
+    /// Why a room's voice bridge could not start (for the owner)
+    pub bridge_error: HashMap<i64, String>,
 }
 
 #[derive(Clone)]
 pub struct Hub(pub Arc<Mutex<State>>);
 
+/// A player room's name: trimmed and cut, or "<maker>'s room" when empty
+fn room_title(name: &str, maker: &str) -> String {
+    let n: String = name.trim().chars().filter(|c| !c.is_control()).take(proto::ROOM_NAME_MAX).collect();
+    if n.trim().is_empty() {
+        maker.to_string()
+    } else {
+        n.trim().to_string()
+    }
+}
+
 impl Hub {
+    pub async fn tick(&self) {
+        self.0.lock().await.tick();
+    }
+
     pub fn new(db: Db, cafe: String, voice: voice::Server) -> Self {
         let activity = db.activity(ACTIVITY as i64).unwrap_or_default().into();
         Hub(Arc::new(Mutex::new(State {
@@ -79,6 +117,9 @@ impl Hub {
             voice,
             link: crate::zrzur::Link::default(),
             activity,
+            temp: HashMap::new(),
+            outside: HashMap::new(),
+            bridge_error: HashMap::new(),
         })))
     }
 
@@ -177,7 +218,17 @@ impl State {
                     })
                     .collect();
                 voice.sort_by(|a, b| a.user.name.to_lowercase().cmp(&b.user.name.to_lowercase()));
-                Room { id, name, voice }
+                let t = self.temp.get(&id);
+                Room {
+                    id,
+                    name,
+                    voice,
+                    made_by: t.map(|t| t.maker.clone()),
+                    locked: t.is_some_and(|t| t.locked),
+                    limit: t.map(|t| t.limit).unwrap_or(0),
+                    linked: self.outside.contains_key(&id),
+                    outside: self.outside.get(&id).cloned().unwrap_or_default(),
+                }
             })
             .collect()
     }
@@ -363,6 +414,16 @@ impl State {
                 if !self.voice.running() {
                     return problem(Problem::VoiceDown);
                 }
+                let already = self.conns.get(&id).and_then(|c| c.voice) == Some(room);
+                if let Some(t) = self.temp.get(&room) {
+                    if !already && t.locked && t.maker.id != user.id {
+                        return problem(Problem::RoomLocked);
+                    }
+                    let inside = self.signed_in().filter(|c| c.voice == Some(room)).count();
+                    if !already && t.limit > 0 && inside >= t.limit as usize && t.maker.id != user.id {
+                        return problem(Problem::RoomFull);
+                    }
+                }
                 let may_speak = !self.owner_muted.contains(&user.id);
                 let token = voice::player_token(self.voice.keys(), room, user.id, &user.name, may_speak);
                 let was = self.conns.get_mut(&id).and_then(|c| c.voice.replace(room));
@@ -370,7 +431,8 @@ impl State {
                     let (pc, rn) = (self.pc_of(id), self.room_name(room));
                     self.log("voice_join", &user.name, &pc, &rn);
                 }
-                self.send(id, ToPlayer::Voice { room, port: voice::VOICE_PORT, token });
+                let bitrate = self.bitrate();
+                self.send(id, ToPlayer::Voice { room, port: voice::VOICE_PORT, token, bitrate });
                 self.send_rooms();
                 None
             }
@@ -390,6 +452,58 @@ impl State {
                 if let Err(e) = self.db.save_settings(user.id, &settings) {
                     log::error!("settings: {e}");
                 }
+                None
+            }
+            ToBox::CreateRoom { name, limit, locked } => {
+                let Some(user) = self.user_of(id) else { return problem(Problem::NotSignedIn) };
+                if !self.player_rooms() {
+                    return problem(Problem::RoomsOff);
+                }
+                if self.temp.len() >= TEMP_MAX || self.temp.values().any(|t| t.maker.id == user.id) {
+                    return problem(Problem::TooManyRooms);
+                }
+                let name = room_title(&name, &user.name);
+                let room = match self.db.add_temp_room(&name) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        log::error!("room: {e}");
+                        return None;
+                    }
+                };
+                let limit = limit.min(proto::ROOM_LIMIT_MAX);
+                self.temp.insert(room, TempRoom { maker: user.clone(), locked, limit, empty_since: Some(Instant::now()) });
+                let pc = self.pc_of(id);
+                self.log("room_made", &user.name, &pc, &name);
+                self.send(id, ToPlayer::RoomMade { room });
+                // its maker goes straight in
+                self.handle(id, ToBox::JoinVoice { room })
+            }
+            ToBox::EditRoom { room, name, limit, locked } => {
+                let Some(user) = self.user_of(id) else { return problem(Problem::NotSignedIn) };
+                let Some(t) = self.temp.get_mut(&room) else { return problem(Problem::NoSuchRoom) };
+                if t.maker.id != user.id {
+                    return problem(Problem::NotYourRoom);
+                }
+                if let Some(l) = limit {
+                    t.limit = l.min(proto::ROOM_LIMIT_MAX);
+                }
+                if let Some(l) = locked {
+                    t.locked = l;
+                }
+                if let Some(n) = name {
+                    let n = room_title(&n, &user.name);
+                    let _ = self.db.rename_room(room, &n);
+                }
+                self.send_rooms();
+                None
+            }
+            ToBox::CloseRoom { room } => {
+                let Some(user) = self.user_of(id) else { return problem(Problem::NotSignedIn) };
+                let Some(t) = self.temp.get(&room) else { return problem(Problem::NoSuchRoom) };
+                if t.maker.id != user.id {
+                    return problem(Problem::NotYourRoom);
+                }
+                self.close_temp(room);
                 None
             }
             ToBox::VoiceState { muted, deafened } => {
@@ -438,6 +552,55 @@ impl State {
         rooms
     }
 
+    /// The café's voice quality (owner's choice), bits per second
+    pub fn bitrate(&self) -> u32 {
+        self.db.setting("voice_bitrate").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(BITRATE_DEFAULT)
+    }
+
+    /// May players make rooms of their own (owner's choice, on by default)
+    pub fn player_rooms(&self) -> bool {
+        self.db.setting("player_rooms").ok().flatten().as_deref() != Some("0")
+    }
+
+    /// Close a player's room: everyone in its voice leaves, its chat goes
+    pub fn close_temp(&mut self, room: i64) {
+        let Some(t) = self.temp.remove(&room) else { return };
+        let name = self.room_name(room);
+        let ids: Vec<u64> = self.conns.iter().filter(|(_, c)| c.voice == Some(room)).map(|(k, _)| *k).collect();
+        for k in ids {
+            if let Some(c) = self.conns.get_mut(&k) {
+                c.voice = None;
+            }
+            self.send(k, ToPlayer::VoiceLeft);
+        }
+        let _ = self.db.delete_room(room);
+        self.log("room_closed", &t.maker.name, "", &name);
+        let voice = self.voice.handle();
+        tokio::spawn(async move {
+            let _ = voice.close_room(room).await;
+        });
+        self.send_rooms();
+    }
+
+    /// Every few seconds: player rooms empty for a minute close
+    pub fn tick(&mut self) {
+        let mut done = vec![];
+        let busy: HashSet<i64> = self.signed_in().filter_map(|c| c.voice).collect();
+        for (room, t) in self.temp.iter_mut() {
+            if busy.contains(room) {
+                t.empty_since = None;
+            } else {
+                let since = *t.empty_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= TEMP_EMPTY {
+                    done.push(*room);
+                }
+            }
+        }
+        for room in done {
+            self.close_temp(room);
+        }
+    }
+
     /// The voice room this account is in now, if any
     pub fn voice_room_of(&self, user: i64) -> Option<i64> {
         self.signed_in().find(|c| c.user.as_ref().map(|u| u.id) == Some(user)).and_then(|c| c.voice)
@@ -451,6 +614,84 @@ mod tests {
     fn hub() -> Hub {
         let keys = voice::Keys { key: "k".into(), secret: "s".repeat(32) };
         Hub::new(Db::memory().unwrap(), "Test café".into(), voice::Server::none(keys))
+    }
+
+    fn hub_with_voice() -> Hub {
+        let keys = voice::Keys { key: "k".into(), secret: "s".repeat(32) };
+        Hub::new(Db::memory().unwrap(), "Test café".into(), voice::Server::pretend(keys))
+    }
+
+    async fn signed(h: &Hub, name: &str) -> (u64, mpsc::UnboundedReceiver<ToPlayer>) {
+        let (id, mut rx) = player(h).await;
+        h.handle(id, ToBox::Register { name: name.into(), pin: "1234".into() }).await;
+        drain(&mut rx);
+        (id, rx)
+    }
+
+    fn made(got: &[ToPlayer]) -> Option<i64> {
+        got.iter().find_map(|m| if let ToPlayer::RoomMade { room } = m { Some(*room) } else { None })
+    }
+
+    #[tokio::test]
+    async fn a_player_makes_a_room_locks_it_and_closes_it() {
+        let h = hub_with_voice();
+        let (a, mut ra) = signed(&h, "Sami").await;
+        let (b, mut rb) = signed(&h, "Lina").await;
+        let (c, mut rc) = signed(&h, "Omar").await;
+        h.handle(a, ToBox::CreateRoom { name: "  Ranked duo  ".into(), limit: 2, locked: false }).await;
+        let got = drain(&mut ra);
+        let room = made(&got).expect("room made");
+        // its maker is in its voice at once, with the café's voice quality
+        assert!(got.iter().any(|m| matches!(m, ToPlayer::Voice { room: r, bitrate, .. } if *r == room && *bitrate == BITRATE_DEFAULT)));
+        let rooms = h.0.lock().await.rooms_now();
+        let r = rooms.iter().find(|r| r.id == room).unwrap();
+        assert_eq!((r.name.as_str(), r.limit, r.made_by.as_ref().map(|u| u.name.as_str())), ("Ranked duo", 2, Some("Sami")));
+        // one room per player
+        h.handle(a, ToBox::CreateRoom { name: "again".into(), limit: 0, locked: false }).await;
+        assert!(drain(&mut ra).contains(&ToPlayer::Problem { problem: Problem::TooManyRooms }));
+        // a friend joins; then it is full
+        h.handle(b, ToBox::JoinVoice { room }).await;
+        assert!(drain(&mut rb).iter().any(|m| matches!(m, ToPlayer::Voice { .. })));
+        h.handle(c, ToBox::JoinVoice { room }).await;
+        assert!(drain(&mut rc).contains(&ToPlayer::Problem { problem: Problem::RoomFull }));
+        // locked: no newcomer, even with space
+        h.handle(a, ToBox::EditRoom { room, name: None, limit: Some(5), locked: Some(true) }).await;
+        h.handle(c, ToBox::JoinVoice { room }).await;
+        assert!(drain(&mut rc).contains(&ToPlayer::Problem { problem: Problem::RoomLocked }));
+        // only its maker may change or close it
+        h.handle(b, ToBox::CloseRoom { room }).await;
+        assert!(drain(&mut rb).contains(&ToPlayer::Problem { problem: Problem::NotYourRoom }));
+        h.handle(a, ToBox::CloseRoom { room }).await;
+        assert!(drain(&mut rb).contains(&ToPlayer::VoiceLeft), "everyone inside leaves");
+        assert!(h.0.lock().await.rooms_now().iter().all(|r| r.id != room));
+        assert!(!h.0.lock().await.db.room_exists(room).unwrap());
+    }
+
+    #[tokio::test]
+    async fn an_empty_player_room_closes_by_itself() {
+        let h = hub_with_voice();
+        let (a, mut ra) = signed(&h, "Yara").await;
+        h.handle(a, ToBox::CreateRoom { name: "".into(), limit: 0, locked: false }).await;
+        let room = made(&drain(&mut ra)).unwrap();
+        assert_eq!(h.0.lock().await.room_name(room), "Yara", "no name: the maker's");
+        h.handle(a, ToBox::LeaveVoice).await;
+        {
+            let mut s = h.0.lock().await;
+            s.tick();
+            assert!(s.temp.contains_key(&room), "not at once");
+            s.temp.get_mut(&room).unwrap().empty_since = Some(Instant::now() - TEMP_EMPTY);
+            s.tick();
+            assert!(!s.temp.contains_key(&room));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_owner_can_turn_player_rooms_off() {
+        let h = hub_with_voice();
+        let (a, mut ra) = signed(&h, "Rami").await;
+        h.0.lock().await.db.set_setting("player_rooms", "0").unwrap();
+        h.handle(a, ToBox::CreateRoom { name: "x".into(), limit: 0, locked: false }).await;
+        assert_eq!(drain(&mut ra), vec![ToPlayer::Problem { problem: Problem::RoomsOff }]);
     }
 
     async fn player(h: &Hub) -> (u64, mpsc::UnboundedReceiver<ToPlayer>) {

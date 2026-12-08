@@ -91,6 +91,9 @@ global Icons {
     out property <string> chat: "M8 13.5h8m-8-5h4 M6.099 19q-1.949-.192-2.927-1.172C2 16.657 2 14.771 2 11v-.5c0-3.771 0-5.657 1.172-6.828S6.229 2.5 10 2.5h4c3.771 0 5.657 0 6.828 1.172S22 6.729 22 10.5v.5c0 3.771 0 5.657-1.172 6.828S17.771 19 14 19c-.56.012-1.007.055-1.445.155-1.199.276-2.309.89-3.405 1.424-1.563.762-2.344 1.143-2.834.786-.938-.698-.021-2.863.184-3.865";
     out property <string> phone: "M9.159 5.712 8.75 4.792c-.268-.603-.401-.905-.602-1.135a2 2 0 0 0-.857-.588C7.003 2.97 6.673 2.97 6.012 2.97c-.966 0-1.45 0-1.855.186a2.2 2.2 0 0 0-1.142 1.32c-.135.44-.094.893-.011 1.798.884 9.65 6.172 14.938 15.822 15.822.905.083 1.357.124 1.798-.011a2.2 2.2 0 0 0 1.32-1.142c.186-.405.186-.889.186-1.855 0-.661 0-.991-.098-1.28a2 2 0 0 0-.588-.856c-.23-.201-.532-.335-1.135-.603l-.92-.409c-.653-.29-.98-.435-1.312-.467a2 2 0 0 0-.953.143c-.308.13-.584.358-1.134.817-.547.455-.82.683-1.154.805a2 2 0 0 1-.888.115c-.353-.035-.623-.18-1.164-.469-1.682-.899-2.61-1.827-3.508-3.508-.29-.54-.434-.81-.469-1.164a2 2 0 0 1 .115-.888c.122-.334.35-.607.805-1.154.459-.55.688-.826.817-1.134.123-.29.17-.627.143-.953-.032-.331-.177-.658-.467-1.312Z";
     out property <string> plug: "M12 22v-5 M9 8V2 M15 8V2 M18 8v5a6 6 0 0 1-12 0V8z";
+    out property <string> lock: "M7 10V7.5a5 5 0 0 1 10 0V10 M5 13c0-1.66 1.34-3 3-3h8c1.66 0 3 1.34 3 3v5c0 1.66-1.34 3-3 3H8c-1.66 0-3-1.34-3-3z M12 14.5v2.5";
+    out property <string> unlock: "M7 10V7.5a5 5 0 0 1 9.6-1.9 M5 13c0-1.66 1.34-3 3-3h8c1.66 0 3 1.34 3 3v5c0 1.66-1.34 3-3 3H8c-1.66 0-3-1.34-3-3z M12 14.5v2.5";
+    out property <string> plus: "M12 5v14M5 12h14";
 }
 
 component Icon inherits Path {
@@ -183,11 +186,32 @@ export struct Strings {
     mic-test-stop: string,
     mic-test-hint: string,
     test-sound: string,
+    new-room: string,
+    new-room-hint: string,
+    room-name: string,
+    room-size: string,
+    any: string,
+    locked: string,
+    lock-hint: string,
+    create: string,
+    cancel: string,
+    lock-room: string,
+    unlock-room: string,
+    close-room: string,
+    made-by: string,
+    room-locked: string,
+    room-full: string,
+    linked-note: string,
+    from-zrzur: string,
 }
 
 export struct FoundBox { cafe: string, addr: string }
-export struct VoiceMember { name: string, tint: color, muted: bool, deafened: bool, speaking: bool, me: bool }
-export struct RoomRow { id: int, name: string, members: [VoiceMember], selected: bool, mine: bool, unread: bool }
+export struct VoiceMember { name: string, tint: color, muted: bool, deafened: bool, speaking: bool, me: bool, outside: bool }
+// made: a player's room (voice only); owned: I made it; linked: heard on Zrzur
+export struct RoomRow { id: int, name: string, members: [VoiceMember], selected: bool, mine: bool, unread: bool,
+    made: bool, owned: bool, maker: string, locked: bool, limit: int, linked: bool }
+// the open room; blocked: 0 may join, 1 locked, 2 full
+export struct RoomInfo { made: bool, owned: bool, maker: string, locked: bool, limit: int, linked: bool, blocked: int, count: int }
 // one chat line: `day` (when not empty) starts a new day above it
 export struct Msg { author: string, tint: color, text: string, time: string, head: bool, rtl: bool, remote: bool, me: bool, day: string }
 export struct PersonRow { name: string, tint: color, pc: string, room: string, me: bool, speaking: bool, muted: bool, deafened: bool }
@@ -289,6 +313,12 @@ export global Cafe {
     callback mic-test();
     callback test-sound();
     callback settings-toggled(bool);
+    in property <RoomInfo> room-info;
+    in-out property <bool> new-room-open;
+    callback create-room(string, int, bool);
+    callback lock-room(bool);
+    callback room-limit(int);
+    callback close-room();
 }
 
 // ---------------------------------------------------------------- pieces
@@ -920,6 +950,7 @@ component VoicePerson inherits Rectangle {
     background: ta.has-hover ? Theme.row-hover : transparent;
     ta := TouchArea { }
     Avatar { x: root.mx(36px, 24px); y: 5px; size: 24px; tint: root.m.tint; speaking: root.m.speaking; ring: Theme.accent; ring-gap: 1px; }
+    if m.outside: Icon { x: root.mx(root.width - 26px, 16px); y: 9px; width: 16px; height: 16px; commands: Icons.globe; tint: Theme.sec; }
     Text {
         x: root.mx(68px, self.width);
         width: root.width - 68px - 48px;
@@ -957,7 +988,12 @@ component VoiceRoomRow inherits VerticalLayout {
             double-clicked => { Cafe.join-voice(root.room.id); }
         }
         if root.on: Rectangle { x: parent.mx(0px, 3px); y: (parent.height - 16px) / 2; width: 3px; height: 16px; border-radius: 1.5px; background: Theme.accent; }
-        Icon { x: parent.mx(8px, 20px); y: 7px; commands: Icons.speaker; tint: root.room.mine ? Theme.mint : root.on || ta.has-hover ? Theme.ink : Theme.sec; }
+        Icon {
+            x: parent.mx(8px, 20px);
+            y: 7px;
+            commands: root.room.locked ? Icons.lock : root.room.linked ? Icons.globe : Icons.speaker;
+            tint: root.room.mine ? Theme.mint : root.on || ta.has-hover ? Theme.ink : Theme.sec;
+        }
         Text {
             x: parent.mx(36px, self.width);
             width: parent.width - 36px - 40px;
@@ -971,7 +1007,7 @@ component VoiceRoomRow inherits VerticalLayout {
             overflow: elide;
         }
         // how many are in (Zrzur's occupancy pill)
-        if root.room.members.length > 0: Rectangle {
+        if root.room.members.length > 0 || root.room.limit > 0: Rectangle {
             x: parent.mx(parent.width - 8px - self.width, self.width);
             y: 8px;
             width: oc.preferred-width + 10px;
@@ -980,7 +1016,13 @@ component VoiceRoomRow inherits VerticalLayout {
             background: #23253A;
             border-width: 1px;
             border-color: Theme.subtle;
-            oc := Text { text: root.room.members.length < 10 ? "0" + root.room.members.length : root.room.members.length; color: Theme.sec; font-size: 11px; font-weight: 600; }
+            oc := Text {
+                text: root.room.limit > 0 ? root.room.members.length + "/" + root.room.limit
+                    : root.room.members.length < 10 ? "0" + root.room.members.length : root.room.members.length;
+                color: root.room.limit > 0 && root.room.members.length >= root.room.limit ? Theme.coral : Theme.sec;
+                font-size: 11px;
+                font-weight: 600;
+            }
         }
     }
     for m in room.members: VoicePerson { m: m; }
@@ -990,6 +1032,9 @@ component VoiceRoomRow inherits VerticalLayout {
 component Category inherits Rectangle {
     in property <string> text;
     in-out property <bool> open: true;
+    // a "+" at the end (Zrzur's "create channel")
+    in property <bool> add;
+    callback added();
     function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
     height: 28px;
     accessible-role: button;
@@ -1016,6 +1061,15 @@ component Category inherits Rectangle {
         font-weight: 600;
         vertical-alignment: center;
         horizontal-alignment: Cafe.start;
+    }
+    if root.add: IconButton {
+        x: root.mx(root.width - 30px, 24px);
+        y: 2px;
+        size: 24px;
+        glyph: 16px;
+        icon: Icons.plus;
+        tip: Cafe.s.new-room;
+        clicked => { root.added(); }
     }
 }
 
@@ -1059,9 +1113,7 @@ component CafeBanner inherits Rectangle {
         padding-left: 16px;
         padding-right: 12px;
         spacing: 8px;
-        if Cafe.rtl: Chip { y: 3px; text: Cafe.s.zero-net; }
         Text { text: Cafe.cafe; color: white; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-alignment: Cafe.start; overflow: elide; horizontal-stretch: 1; }
-        if !Cafe.rtl: Chip { y: 3px; text: Cafe.s.zero-net; }
     }
 }
 
@@ -1094,10 +1146,10 @@ component ChannelList inherits Rectangle {
                 Category { text: Cafe.s.text-rooms; open <=> root.text-open; }
                 if root.text-open: VerticalLayout {
                     spacing: 2px;
-                    for r in Cafe.rooms: TextRoomRow { room: r; }
+                    for r in Cafe.rooms: TextRoomRow { room: r; visible: !r.made; height: r.made ? 0px : 34px; }
                 }
                 Rectangle { height: 10px; }
-                Category { text: Cafe.s.voice-rooms; open <=> root.voice-open; }
+                Category { text: Cafe.s.voice-rooms; open <=> root.voice-open; add: true; added => { Cafe.new-room-open = true; } }
                 if root.voice-open: VerticalLayout {
                     spacing: 2px;
                     for r in Cafe.rooms: VoiceRoomRow { room: r; }
@@ -1554,6 +1606,7 @@ component Tile inherits Rectangle {
             spacing: 6px;
             if Cafe.rtl && root.m.deafened: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.head-off; tint: Theme.coral; }
             if Cafe.rtl && root.m.muted: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.mic-off; tint: Theme.coral; }
+            if root.m.outside: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.globe; tint: #C9CDE0; }
             Text { text: root.m.name; color: white; font-size: 13px; font-weight: 600; vertical-alignment: center; }
             if !Cafe.rtl && root.m.muted: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.mic-off; tint: Theme.coral; }
             if !Cafe.rtl && root.m.deafened: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.head-off; tint: Theme.coral; }
@@ -1606,9 +1659,36 @@ component CallView inherits Rectangle {
         ChannelHeader {
             glyph: Icons.speaker;
             title: Cafe.chat-title;
-            topic: Cafe.tiles.length == 0 ? Cafe.s.nobody-here : Cafe.tiles.length + " · " + Cafe.s.here-now;
+            topic: (Cafe.room-info.made && !Cafe.room-info.owned ? Cafe.s.made-by + " " + Cafe.room-info.maker + " · " : "")
+                + (Cafe.tiles.length == 0 ? Cafe.s.nobody-here : Cafe.tiles.length + " · " + Cafe.s.here-now);
             call: true;
+            if Cafe.room-info.owned: IconButton {
+                icon: Cafe.room-info.locked ? Icons.lock : Icons.unlock;
+                active: Cafe.room-info.locked;
+                tip: Cafe.room-info.locked ? Cafe.s.unlock-room : Cafe.s.lock-room;
+                clicked => { Cafe.lock-room(!Cafe.room-info.locked); }
+            }
+            if Cafe.room-info.owned: TonalButton { height: 32px; text: Cafe.s.close-room; danger: true; clicked => { Cafe.close-room(); } }
             IconButton { icon: Icons.chat; active: Cafe.call-chat; tip: Cafe.s.room-chat; clicked => { Cafe.call-chat = !Cafe.call-chat; } }
+        }
+        if Cafe.room-info.linked: Rectangle {
+            height: 34px;
+            Rectangle {
+                x: 16px;
+                width: parent.width - 32px;
+                border-radius: 10px;
+                background: #55DCC814;
+                border-width: 1px;
+                border-color: #55DCC840;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    alignment: start;
+                    Icon { y: 8px; width: 16px; height: 16px; commands: Icons.globe; tint: Theme.mint; }
+                    Text { text: Cafe.s.linked-note; color: Theme.ink; font-size: 12.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
+                }
+            }
         }
         stage := Rectangle {
             vertical-stretch: 1;
@@ -1688,16 +1768,23 @@ component CallView inherits Rectangle {
                     width: min(360px, root.width - 120px);
                     height: 52px;
                     border-radius: 16px;
-                    background: ja.pressed ? Theme.accent-pressed : ja.has-hover ? Theme.accent-hover : Theme.accent;
+                    property <bool> may: Cafe.room-info.blocked == 0;
+                    background: !self.may ? Theme.tonal : ja.pressed ? Theme.accent-pressed : ja.has-hover ? Theme.accent-hover : Theme.accent;
                     accessible-role: button;
                     accessible-label: Cafe.s.join-call;
-                    accessible-action-default => { Cafe.join-voice(Cafe.selected-room); }
-                    ja := TouchArea { mouse-cursor: pointer; clicked => { Cafe.join-voice(Cafe.selected-room); } }
+                    accessible-action-default => { if self.may { Cafe.join-voice(Cafe.selected-room); } }
+                    ja := TouchArea { enabled: parent.may; mouse-cursor: parent.may ? pointer : default; clicked => { Cafe.join-voice(Cafe.selected-room); } }
                     HorizontalLayout {
                         alignment: center;
                         spacing: 10px;
-                        Icon { y: 16px; width: 20px; height: 20px; commands: Icons.phone; tint: white; stroke-width: 2px; }
-                        Text { text: Cafe.s.join-call; color: white; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                        Icon { y: 16px; width: 20px; height: 20px; commands: Cafe.room-info.blocked == 0 ? Icons.phone : Icons.lock; tint: Cafe.room-info.blocked == 0 ? white : Theme.sec; stroke-width: 2px; }
+                        Text {
+                            text: Cafe.room-info.blocked == 1 ? Cafe.s.room-locked : Cafe.room-info.blocked == 2 ? Cafe.s.room-full : Cafe.s.join-call;
+                            color: Cafe.room-info.blocked == 0 ? white : Theme.sec;
+                            font-size: 16px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
                     }
                 }
                 if Cafe.rtl: CallButton { width: 52px; height: 52px; border-radius: 16px; icon: Cafe.muted ? Icons.mic-off : Icons.mic; off: Cafe.muted; tip: Cafe.s.mute; clicked => { Cafe.toggle-mute(); } }
@@ -2180,6 +2267,103 @@ component Side inherits Rectangle {
     }
 }
 
+// "New room": a voice room of your own (Zrzur's create-a-room), over a dim café
+component NewRoomDialog inherits Rectangle {
+    property <[int]> sizes: [0, 2, 3, 4, 5, 10];
+    property <int> size-index: 0;
+    property <bool> locked;
+    property <string> name;
+    background: #05060BB3;
+    // a click outside the card closes it
+    TouchArea { clicked => { Cafe.new-room-open = false; } }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Cafe.new-room-open = false; return accept; }
+            return reject;
+        }
+        init => { nf.focus(); }
+        card := Rectangle {
+            width: 440px;
+            height: col.preferred-height;
+            border-radius: 16px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.dock-border;
+            drop-shadow-blur: 40px;
+            drop-shadow-color: #00000080;
+            // clicks on the card stay on it
+            TouchArea { }
+            col := VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    if !Cafe.rtl: Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: Theme.accent-wash;
+                        Icon { width: 22px; height: 22px; commands: Icons.speaker; tint: Theme.accent-text; }
+                    }
+                    Text { text: Cafe.s.new-room; color: Theme.heading; font-size: 20px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
+                    if Cafe.rtl: Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: Theme.accent-wash;
+                        Icon { width: 22px; height: 22px; commands: Icons.speaker; tint: Theme.accent-text; }
+                    }
+                }
+                Text { text: Cafe.s.new-room-hint; color: Theme.sec; font-size: 13.5px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+                VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: Cafe.s.room-name; }
+                    nf := Field {
+                        hint: Cafe.me-name;
+                        text <=> root.name;
+                        accepted => { Cafe.create-room(root.name, root.sizes[root.size-index], root.locked); Cafe.new-room-open = false; }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: Cafe.s.room-size; }
+                    Tabs {
+                        items: [Cafe.s.any, "2", "3", "4", "5", "10"];
+                        current: root.size-index;
+                        pick(i) => { root.size-index = i; }
+                    }
+                }
+                Rectangle {
+                    height: lk.preferred-height;
+                    lk := HorizontalLayout {
+                        spacing: 12px;
+                        if Cafe.rtl: Switch { y: 4px; on: root.locked; toggled => { root.locked = !root.locked; } }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: Cafe.s.locked; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-alignment: Cafe.start; }
+                            Text { text: Cafe.s.lock-hint; color: Theme.sec; font-size: 12.5px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+                        }
+                        if !Cafe.rtl: Switch { y: 4px; on: root.locked; toggled => { root.locked = !root.locked; } }
+                    }
+                }
+                HorizontalLayout {
+                    padding-top: 6px;
+                    spacing: 10px;
+                    alignment: Cafe.rtl ? LayoutAlignment.start : LayoutAlignment.end;
+                    if !Cafe.rtl: TonalButton { height: 40px; text: Cafe.s.cancel; clicked => { Cafe.new-room-open = false; } }
+                    PrimaryButton {
+                        text: Cafe.s.create;
+                        clicked => { Cafe.create-room(root.name, root.sizes[root.size-index], root.locked); Cafe.new-room-open = false; }
+                    }
+                    if Cafe.rtl: TonalButton { height: 40px; text: Cafe.s.cancel; clicked => { Cafe.new-room-open = false; } }
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: Cafe.cafe == "" ? "Zrzur Café" : Cafe.cafe + " · Zrzur Café";
     icon: @image-url("../assets/icon.png");
@@ -2211,6 +2395,7 @@ export component AppWindow inherits Window {
                 if Cafe.rtl: Side { }
             }
             if Cafe.stage == 2 && Cafe.settings-open: SettingsScreen { }
+            if Cafe.stage == 2 && Cafe.new-room-open: NewRoomDialog { }
         }
     }
 

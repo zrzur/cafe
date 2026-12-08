@@ -143,7 +143,7 @@
   label.f { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--sec); }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip { height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line-strong); background: transparent; color: var(--sec);
-    font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   .chip:hover { color: var(--ink); background: var(--row-hover); }
   .chip.on { background: var(--selected); color: var(--ink); border-color: #E0195F66; }
   .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600;
@@ -350,6 +350,33 @@ const W = {
   k_pin: ["أعطيتَ <b>{n}</b> رمزاً جديداً", "You gave <b>{n}</b> a new PIN", "Du hast <b>{n}</b> eine neue PIN gegeben", "Tu as donné un nouveau PIN à <b>{n}</b>", "Diste un PIN nuevo a <b>{n}</b>", "Вы выдали <b>{n}</b> новый PIN", "你为 <b>{n}</b> 重置了 PIN"],
   k_room_added: ["أضفتَ الغرفة {d}", "You added the room {d}", "Du hast den Raum {d} angelegt", "Tu as ajouté le salon {d}", "Añadiste la sala {d}", "Вы добавили комнату {d}", "你添加了房间 {d}"],
   k_room_renamed: ["سمّيتَ {n} باسم {d}", "You renamed {n} to {d}", "Du hast {n} in {d} umbenannt", "Tu as renommé {n} en {d}", "Renombraste {n} a {d}", "Вы переименовали {n} в {d}", "你把 {n} 改名为 {d}"],
+  voiceCard: ["الصوت", "Voice", "Sprache", "Voix", "Voz", "Голос", "语音"],
+  quality: ["جودة الصوت", "Voice quality", "Sprachqualität", "Qualité de la voix", "Calidad de voz", "Качество голоса", "语音质量"],
+  qualityHint: ["شبكة المقهى سريعة ومجانية، فالصوت فيها يمكن أن يكون أنقى من الإنترنت. تُطبَّق على المكالمات الجديدة.", "The café's network is fast and free, so voice here can be clearer than on the internet. Applies to new calls.", "Das Netz im Café ist schnell und kostet nichts, darum kann die Stimme hier klarer sein als im Internet. Gilt für neue Gespräche.", "Le réseau du café est rapide et gratuit : la voix peut y être plus nette que sur Internet. S'applique aux nouveaux appels.", "La red del café es rápida y gratuita, así que la voz puede sonar más clara que en internet. Se aplica a las llamadas nuevas.", "Сеть клуба быстрая и бесплатная, поэтому голос здесь может быть чище, чем в интернете. Действует для новых звонков.", "网吧内网又快又免费，语音可以比互联网上更清晰。对新通话生效。"],
+  q64: ["عادية", "Standard", "Standard", "Standard", "Estándar", "Обычное", "标准"],
+  q96: ["عالية", "High", "Hoch", "Haute", "Alta", "Высокое", "高"],
+  q128: ["استوديو", "Studio", "Studio", "Studio", "Estudio", "Студия", "录音室"],
+  playerRooms: ["غرف يصنعها اللاعبون", "Rooms made by players", "Räume von Spielern", "Salons créés par les joueurs", "Salas creadas por jugadores", "Комнаты от игроков", "玩家创建的房间"],
+  playerRoomsHint: ["يصنع اللاعب غرفة صوت لأصحابه، يقفلها أو يحدد عددها، وتُغلق وحدها بعد دقيقة من خروج آخر شخص.", "A player makes a voice room for their friends, locks it or sets how many may join; it closes by itself a minute after the last person leaves.", "Ein Spieler macht einen Sprachraum für seine Freunde, sperrt ihn oder legt fest, wie viele hinein dürfen; er schließt sich eine Minute nach dem Letzten von selbst.", "Un joueur crée un salon vocal pour ses amis, le verrouille ou limite le nombre de places ; il se ferme seul une minute après le départ du dernier.", "Un jugador crea una sala de voz para sus amigos, la bloquea o limita cuántos entran; se cierra sola un minuto después de que salga el último.", "Игрок создаёт голосовую комнату для друзей, закрывает её или ограничивает число мест; она закрывается сама через минуту после ухода последнего.", "玩家可以为朋友创建语音房间，上锁或限制人数；最后一人离开一分钟后自动关闭。"],
+  on: ["مفعّل", "On", "An", "Activé", "Activado", "Вкл.", "开"],
+  off: ["متوقف", "Off", "Aus", "Désactivé", "Desactivado", "Выкл.", "关"],
+  playerRoom: ["غرفة لاعب", "Player room", "Spielerraum", "Salon de joueur", "Sala de jugador", "Комната игрока", "玩家房间"],
+  madeBy: ["صنعها {n}", "Made by {n}", "Von {n}", "Créé par {n}", "Creada por {n}", "Создал(а) {n}", "由 {n} 创建"],
+  locked: ["مقفلة", "Locked", "Gesperrt", "Verrouillé", "Bloqueada", "Закрыта", "已上锁"],
+  closeRoom: ["أغلق الغرفة", "Close room", "Raum schließen", "Fermer le salon", "Cerrar la sala", "Закрыть комнату", "关闭房间"],
+  sureClose: ["إغلاق «{n}»؟", "Close “{n}”?", "„{n}“ schließen?", "Fermer « {n} » ?", "¿Cerrar «{n}»?", "Закрыть «{n}»?", "关闭“{n}”？"],
+  sureCloseText: ["سيخرج كل من فيها من الصوت.", "Everyone in it leaves the voice call.", "Alle darin verlassen das Gespräch.", "Tous ceux qui y sont quittent l'appel.", "Todos los que estén dentro saldrán de la llamada.", "Все, кто в ней, выйдут из звонка.", "房间里的所有人都会退出通话。"],
+  voiceToo: ["الصوت أيضاً", "Voice too", "Auch Sprache", "Voix aussi", "Voz también", "И голос", "同时连接语音"],
+  voiceTooHint: ["إذا كانت القناة المربوطة قناة صوت في زرزور، يسمع أصحاب اللاعبين خارج المقهى الغرفةَ ويتكلمون فيها. يستخدم الإنترنت فقط حين يكون في الغرفة أحد (حتى 50 ميغابايت تقريباً في الساعة).", "If the linked channel is a Zrzur voice channel, players' friends outside the café hear this room and talk in it. Uses the internet only while someone is in the room (up to about 50 MB an hour).", "Ist der verbundene Kanal ein Zrzur-Sprachkanal, hören Freunde außerhalb des Cafés diesen Raum und sprechen mit. Nutzt das Internet nur, solange jemand im Raum ist (bis etwa 50 MB pro Stunde).", "Si le salon lié est un salon vocal Zrzur, les amis des joueurs hors du café entendent ce salon et y parlent. N'utilise Internet que lorsque quelqu'un est dans le salon (jusqu'à environ 50 Mo par heure).", "Si el canal enlazado es un canal de voz de Zrzur, los amigos de los jugadores fuera del café oyen esta sala y hablan en ella. Usa internet solo mientras hay alguien dentro (hasta unos 50 MB por hora).", "Если связанный канал — голосовой канал Zrzur, друзья игроков вне клуба слышат эту комнату и говорят в ней. Интернет используется, только пока в комнате кто-то есть (до 50 МБ в час).", "如果绑定的是 Zrzur 语音频道，玩家在网吧外的朋友也能听到并加入这个房间。仅在房间有人时使用互联网（每小时最多约 50 MB）。"],
+  fromZrzur: ["من زرزور الآن: {d}", "From Zrzur now: {d}", "Jetzt von Zrzur: {d}", "Depuis Zrzur : {d}", "Desde Zrzur ahora: {d}", "Сейчас из Zrzur: {d}", "当前来自 Zrzur：{d}"],
+  bridgeErr: ["تعذّر الصوت مع زرزور: {d}", "Voice with Zrzur failed: {d}", "Sprache mit Zrzur fehlgeschlagen: {d}", "La voix avec Zrzur a échoué : {d}", "Falló la voz con Zrzur: {d}", "Голос с Zrzur не работает: {d}", "与 Zrzur 的语音连接失败：{d}"],
+  k_room_made: ["{n} صنع الغرفة {d} على {pc}", "{n} made the room {d} at {pc}", "{n} hat an {pc} den Raum {d} gemacht", "{n} a créé le salon {d} sur {pc}", "{n} creó la sala {d} en {pc}", "{n} создал(а) комнату {d} на {pc}", "{n} 在 {pc} 创建了房间 {d}"],
+  k_room_closed: ["أُغلقت غرفة اللاعب {d}", "The player room {d} closed", "Der Spielerraum {d} wurde geschlossen", "Le salon de joueur {d} est fermé", "Se cerró la sala de jugador {d}", "Комната игрока {d} закрыта", "玩家房间 {d} 已关闭"],
+  k_quality: ["جعلتَ جودة الصوت {d} كيلوبت/ث", "You set voice quality to {d} kb/s", "Du hast die Sprachqualität auf {d} kb/s gestellt", "Tu as réglé la qualité de la voix à {d} kb/s", "Pusiste la calidad de voz en {d} kb/s", "Вы установили качество голоса {d} кбит/с", "你把语音质量设为 {d} kb/s"],
+  k_rooms_on: ["سمحتَ للاعبين بصنع الغرف", "You let players make rooms", "Du erlaubst Spielern, Räume zu machen", "Tu as permis aux joueurs de créer des salons", "Permitiste que los jugadores creen salas", "Вы разрешили игрокам создавать комнаты", "你允许玩家创建房间"],
+  k_rooms_off: ["أوقفتَ غرف اللاعبين", "You turned player rooms off", "Du hast Spielerräume ausgeschaltet", "Tu as désactivé les salons de joueurs", "Desactivaste las salas de jugadores", "Вы отключили комнаты игроков", "你关闭了玩家房间"],
+  k_voice_linked: ["وصلتَ صوت الغرفة {d} بزرزور", "You linked the voice of {d} with Zrzur", "Du hast die Sprache von {d} mit Zrzur verbunden", "Tu as relié la voix de {d} à Zrzur", "Enlazaste la voz de {d} con Zrzur", "Вы связали голос {d} с Zrzur", "你把 {d} 的语音连接到了 Zrzur"],
+  k_voice_unlinked: ["فصلتَ صوت الغرفة {d} عن زرزور", "You unlinked the voice of {d} from Zrzur", "Du hast die Sprache von {d} von Zrzur getrennt", "Tu as délié la voix de {d} de Zrzur", "Desenlazaste la voz de {d} de Zrzur", "Вы отключили голос {d} от Zrzur", "你断开了 {d} 与 Zrzur 的语音连接"],
   k_room_deleted: ["حذفتَ الغرفة {d}", "You deleted the room {d}", "Du hast den Raum {d} gelöscht", "Tu as supprimé le salon {d}", "Borraste la sala {d}", "Вы удалили комнату {d}", "你删除了房间 {d}"],
   k_account_deleted: ["حذفتَ حساب <b>{n}</b>", "You deleted the account <b>{n}</b>", "Du hast das Konto <b>{n}</b> gelöscht", "Tu as supprimé le compte <b>{n}</b>", "Borraste la cuenta <b>{n}</b>", "Вы удалили аккаунт <b>{n}</b>", "你删除了账号 <b>{n}</b>"],
   k_cafe_renamed: ["سمّيتَ المقهى {d}", "You named the café {d}", "Du hast das Café {d} genannt", "Tu as nommé le café {d}", "Llamaste al café {d}", "Вы назвали клуб {d}", "你把网吧命名为 {d}"],
@@ -424,6 +451,9 @@ const locale = () => lang === "zh" ? "zh-Hans" : lang;
 
 // ---------- icons (the Zrzur app's set) ----------
 const I = {
+  globe: "M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10Z M2 12h20 M12 2c2.5 2.7 3.8 6.2 3.8 10S14.5 19.3 12 22c-2.5-2.7-3.8-6.2-3.8-10S9.5 4.7 12 2Z",
+  lock: "M7 10V7.5a5 5 0 0 1 10 0V10 M5 13c0-1.66 1.34-3 3-3h8c1.66 0 3 1.34 3 3v5c0 1.66-1.34 3-3 3H8c-1.66 0-3-1.34-3-3z M12 14.5v2.5",
+  wave: "M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4M21 12h0",
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   pc: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M8 21h8M12 16v5",
   hash: "M4 9h16M4 15h16M10 3 8 21M16 3l-2 18",
@@ -547,10 +577,10 @@ const sortedPcs = () => [...S.pcs].sort((a, b) => (!!b.user - !!a.user) || (a.pc
 function activityRow(a) {
   const tone = { signin: "t-mint", signup: "t-mint", voice_join: "t-mint", signout: "t-plain", left: "t-plain", voice_leave: "t-plain",
     kicked: "t-coral", banned: "t-coral", account_deleted: "t-coral", deleted: "t-coral", cleared: "t-coral", room_deleted: "t-coral",
-    muted: "t-apricot", announce: "t-accent" }[a.kind] || "t-plain";
+    muted: "t-apricot", announce: "t-accent", room_made: "t-mint", room_closed: "t-plain", voice_linked: "t-accent", voice_unlinked: "t-plain", quality: "t-accent", rooms_on: "t-mint", rooms_off: "t-plain" }[a.kind] || "t-plain";
   const icon = { signin: "users", signup: "plus", signout: "logout", left: "logout", voice_join: "speaker", voice_leave: "speaker",
     kicked: "logout", banned: "ban", unbanned: "ban", muted: "micOff", unmuted: "micOff", announce: "megaphone", deleted: "trash",
-    cleared: "trash", pin: "key", room_added: "hash", room_renamed: "edit", room_deleted: "trash", account_deleted: "trash", cafe_renamed: "edit" }[a.kind] || "pulse";
+    cleared: "trash", pin: "key", room_added: "hash", room_renamed: "edit", room_deleted: "trash", account_deleted: "trash", cafe_renamed: "edit", room_made: "plus", room_closed: "speaker", voice_linked: "globe", voice_unlinked: "globe", quality: "wave", rooms_on: "speaker", rooms_off: "speaker" }[a.kind] || "pulse";
   const text = W["k_" + a.kind] ? t("k_" + a.kind, { n: esc(a.name), pc: esc(a.pc), d: esc(a.detail) }) : esc(a.kind);
   return `<div class="act"><div class="ic ${tone}">${ic(icon, "s")}</div><div class="tx">${text}</div><div class="tm" title="${esc(date(a.at) + " " + clock(a.at))}">${esc(ago(a.at))}</div></div>`;
 }
@@ -561,7 +591,7 @@ const empty = (icon, text) => `<div class="empty">${ic(icon)}${esc(text)}</div>`
 const VIEWS = {
   overview() {
     const st = S.stats;
-    const live = S.rooms.filter(r => r.voice.length);
+    const live = S.rooms.filter(r => r.voice.length || (r.outside || []).length);
     return `<div class="stats">
         ${stat("pc", "t-plain", st.pcs, t("stPcs"))}
         ${stat("users", "t-mint", st.online, t("stOnline"))}
@@ -575,9 +605,10 @@ const VIEWS = {
           ${S.pcs.length ? `<div class="hall">${sortedPcs().slice(0, 6).map(pcCard).join("")}</div>` : empty("pc", t("noPcs"))}</div>
         <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
           <div class="card"><h2>${ic("speaker", "s")}${esc(t("liveVoice"))}</h2>
-            ${live.length ? live.map(r => `<div class="vroom"><div class="t">${ic("speaker", "s")}${esc(r.name)}<span class="pill mint" style="margin-inline-start:auto">${r.voice.length}</span></div>
+            ${live.length ? live.map(r => `<div class="vroom"><div class="t">${ic("speaker", "s")}${esc(r.name)}${r.voice_linked ? ic("globe", "s") : ""}<span class="pill mint" style="margin-inline-start:auto">${r.voice.length + (r.outside || []).length}</span></div>
               <div class="people">${r.voice.map(v => `<div class="p">${av(v.user.id, "s")}<span style="flex:1">${esc(v.user.name)}</span>
-                <span class="state">${v.muted ? ic("micOff", "s") : ""}${v.deafened ? ic("headOff", "s") : ""}</span></div>`).join("")}</div></div>`).join("")
+                <span class="state">${v.muted ? ic("micOff", "s") : ""}${v.deafened ? ic("headOff", "s") : ""}</span></div>`).join("")}
+                ${(r.outside || []).map(n => `<div class="p">${av(0, "s")}<span style="flex:1">${esc(n)}</span><span class="state" title="Zrzur">${ic("globe", "s")}</span></div>`).join("")}</div></div>`).join("")
               : empty("speaker", t("nobodyVoice"))}</div>
           <div class="card"><h2>${ic("pulse", "s")}${esc(t("recent"))}<a class="more" href="#activity">${esc(t("seeAll"))}</a></h2>
             ${S.activity.length ? S.activity.slice(0, 7).map(activityRow).join("") : empty("pulse", t("noActivity"))}</div>
@@ -595,7 +626,9 @@ const VIEWS = {
       <div class="card" style="padding:8px">
         ${S.rooms.map(x => `<div class="room ${x.id === roomOpen ? "on" : ""}" tabindex="0" role="button" onclick="openRoom(${x.id})" onkeydown="if(event.key==='Enter')openRoom(${x.id})">
           ${ic("hash", "s")}<div style="flex:1;min-width:0"><div class="n">${esc(x.name)}</div>
-          <div class="d">${esc(t("msgsN", { n: x.messages }))}${x.voice.length ? " · " + esc(t("voiceN", { n: x.voice.length })) : ""}</div></div>
+          <div class="d">${x.made_by ? esc(t("madeBy", { n: x.made_by.name })) : esc(t("msgsN", { n: x.messages }))}${x.voice.length ? " · " + esc(t("voiceN", { n: x.voice.length })) : ""}</div></div>
+          ${x.locked ? `<span title="${esc(t("locked"))}" style="color:var(--sec)">${ic("lock", "s")}</span>` : ""}
+          ${x.voice_linked ? `<span title="${esc(t("voiceToo"))}" style="color:var(--accent-text)">${ic("globe", "s")}</span>` : ""}
           ${x.linked ? `<span title="${esc(t("linked"))}" style="color:var(--accent-text)">${ic("link", "s")}</span>` : ""}</div>`).join("")}
         <form class="form" style="padding:8px;border-top:1px solid var(--line);margin-top:6px" onsubmit="addRoom(event)">
           <input id="room-name" maxlength="40" required placeholder="${esc(t("roomName"))}" aria-label="${esc(t("addRoom"))}">
@@ -604,11 +637,14 @@ const VIEWS = {
       <div class="card">${r ? `
         <h2 style="font-size:16px;color:var(--heading)">${ic("hash")}<span>${esc(r.name)}</span>
           ${r.linked ? `<span class="pill accent">${ic("link", "s")}${esc(t("linked"))}</span>` : ""}
-          <span style="margin-inline-start:auto;display:flex;gap:6px">
-            <button class="btn sm" onclick="renameRoom(${r.id})">${ic("edit", "s")}${esc(t("rename"))}</button>
+          ${r.made_by ? `<span class="pill">${esc(t("madeBy", { n: r.made_by.name }))}${r.limit ? " · " + r.voice.length + "/" + r.limit : ""}</span>` : ""}
+          ${r.locked ? `<span class="pill apricot">${ic("lock", "s")}${esc(t("locked"))}</span>` : ""}
+          <span style="margin-inline-start:auto;display:flex;gap:6px">${r.made_by
+            ? `<button class="btn sm danger" onclick="closeRoom(${r.id})">${ic("logout", "s")}${esc(t("closeRoom"))}</button>`
+            : `<button class="btn sm" onclick="renameRoom(${r.id})">${ic("edit", "s")}${esc(t("rename"))}</button>
             <button class="btn sm danger" onclick="clearRoom(${r.id})" ${r.messages ? "" : "disabled"}>${ic("trash", "s")}${esc(t("clearChat"))}</button>
-            <button class="btn sm danger" onclick="deleteRoom(${r.id})">${ic("trash", "s")}${esc(t("del"))}</button></span></h2>
-        ${r.voice.length ? `<div class="chips" style="margin-bottom:10px">${r.voice.map(v => `<span class="pill mint">${ic("speaker", "s")}${esc(v.user.name)}</span>`).join("")}</div>` : ""}
+            <button class="btn sm danger" onclick="deleteRoom(${r.id})">${ic("trash", "s")}${esc(t("del"))}</button>`}</span></h2>
+        ${r.voice.length || (r.outside || []).length ? `<div class="chips" style="margin-bottom:10px">${r.voice.map(v => `<span class="pill mint">${ic("speaker", "s")}${esc(v.user.name)}</span>`).join("")}${(r.outside || []).map(n => `<span class="pill accent">${ic("globe", "s")}${esc(n)}</span>`).join("")}</div>` : ""}
         <div class="msgs" id="msgs">${drawMessages()}</div>` : empty("hash", t("pickRoom"))}
       </div></div>`;
   },
@@ -682,16 +718,27 @@ const VIEWS = {
             <input id="link-events" maxlength="200" spellcheck="false" dir="ltr" placeholder="${esc(Z.default_events)}" value="${esc(Z.events)}">
             <button class="btn">${esc(t("save"))}</button></form></details>
       </div>
-      ${on ? `<div class="card"><h2>${esc(t("roomsLinks"))}</h2>${S.rooms.map(r => `
-        <form class="row form" onsubmit="linkRoom(event, ${r.id})">${ic("hash", "s")}<div class="who"><div class="n">${esc(r.name)}</div></div>
+      ${on ? `<div class="card"><h2>${esc(t("roomsLinks"))}</h2>
+        <p class="hint" style="margin-bottom:8px">${ic("globe", "s")} ${esc(t("voiceTooHint"))}</p>${S.rooms.filter(r => !r.made_by).map(r => `
+        <form class="row form" onsubmit="linkRoom(event, ${r.id})">${ic("hash", "s")}<div class="who"><div class="n">${esc(r.name)}</div>
+            ${(r.outside || []).length ? `<div class="d" style="color:var(--accent-text)">${esc(t("fromZrzur", { d: r.outside.join(lang === "ar" ? "، " : lang === "zh" ? "、" : ", ") }))}</div>` : ""}
+            ${r.bridge_error ? `<div class="d" style="color:var(--coral)">${esc(t("bridgeErr", { d: r.bridge_error }))}</div>` : ""}</div>
           <input data-room="${r.id}" dir="ltr" maxlength="26" spellcheck="false" style="width:18em;font-family:ui-monospace,monospace" placeholder="${esc(t("channel"))}" value="${esc(linked[r.id] || "")}">
-          <button class="btn sm">${esc(t("save"))}</button></form>`).join("")}</div>` : ""}`;
+          <button class="btn sm">${esc(t("save"))}</button>
+          ${linked[r.id] ? `<button type="button" class="chip ${r.voice_linked ? "on" : ""}" style="${r.voice_linked ? "color:var(--accent-text)" : ""}" aria-pressed="${!!r.voice_linked}" onclick="voiceLink(${r.id}, ${!r.voice_linked})">${ic("globe", "s")}${esc(t("voiceToo"))}</button>` : ""}</form>`).join("")}</div>` : ""}`;
   },
   settings() {
     return `<div class="grid g2"><div class="card"><h2>${esc(t("cafeName"))}</h2>
         <form class="form" onsubmit="renameCafe(event)"><input id="cafe-name" maxlength="40" required value="${esc(S.cafe)}" aria-label="${esc(t("cafeName"))}">
           <button class="btn primary">${esc(t("save"))}</button></form>
         <p class="hint" style="margin-top:8px">${esc(t("cafeNameHint"))}</p></div>
+      <div class="card"><h2>${ic("speaker", "s")}${esc(t("voiceCard"))}</h2>
+        <div class="f" style="margin-bottom:6px;font-weight:600">${esc(t("quality"))}</div>
+        <div class="chips" role="radiogroup" aria-label="${esc(t("quality"))}">${[64000, 96000, 128000].map(b => `<button class="chip ${S.settings.bitrate === b ? "on" : ""}" role="radio" aria-checked="${S.settings.bitrate === b}" onclick="setQuality(${b})">${esc(t("q" + b / 1000))} · ${b / 1000} kb/s</button>`).join("")}</div>
+        <p class="hint" style="margin-top:8px">${esc(t("qualityHint"))}</p>
+        <div class="f" style="margin:16px 0 6px;font-weight:600">${esc(t("playerRooms"))}</div>
+        <div class="chips" role="radiogroup" aria-label="${esc(t("playerRooms"))}">${[true, false].map(v => `<button class="chip ${S.settings.player_rooms === v ? "on" : ""}" role="radio" aria-checked="${S.settings.player_rooms === v}" onclick="setPlayerRooms(${v})">${esc(t(v ? "on" : "off"))}</button>`).join("")}</div>
+        <p class="hint" style="margin-top:8px">${esc(t("playerRoomsHint"))}</p></div>
       <div class="card"><h2>${esc(t("about"))}</h2><p class="hint" style="font-size:13.5px;line-height:1.7">${esc(t("aboutText"))}</p></div></div>`;
   },
 };
@@ -791,6 +838,10 @@ window.deleteRoom = async id => { if (await ask({ title: t("sureRoom", { n: room
 window.clearRoom = async id => { if (await ask({ title: t("sureClear", { n: roomName(id) }), text: t("sureClearText"), yes: t("clearChat"), danger: true })) act(api(`/api/rooms/${id}/messages`, "DELETE")); };
 window.delMsg = async id => { if (await ask({ title: t("sureMsg"), text: t("sureMsgText"), yes: t("del"), danger: true })) act(api(`/api/messages/${id}`, "DELETE")); };
 window.addRoom = e => { e.preventDefault(); const n = $("room-name").value; $("room-name").value = ""; $("room-name").blur(); act(api("/api/rooms", "POST", { name: n })); };
+window.closeRoom = async id => { if (await ask({ title: t("sureClose", { n: roomName(id) }), text: t("sureCloseText"), yes: t("closeRoom"), danger: true })) act(api(`/api/rooms/${id}`, "DELETE")); };
+window.setQuality = b => act(api("/api/settings", "POST", { bitrate: b }));
+window.setPlayerRooms = on => act(api("/api/settings", "POST", { player_rooms: on }));
+window.voiceLink = (id, on) => act(api(`/api/rooms/${id}/voice-link`, "POST", { on }));
 window.renameCafe = e => { e.preventDefault(); $("cafe-name").blur(); act(api("/api/cafe", "POST", { name: $("cafe-name").value })); };
 window.announceTo = pc => { annTarget = pc; location.hash = "announce"; setTimeout(() => $("ann-text")?.focus(), 50); };
 window.useQuick = q => { const el = $("ann-text"); el.value = annDraft = t(q); el.focus(); el.setSelectionRange(el.value.length, el.value.length); };

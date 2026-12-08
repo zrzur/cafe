@@ -8398,6 +8398,7 @@ dependencies = [
  "env_logger",
  "futures-util",
  "hmac",
+ "livekit",
  "log",
  "parking_lot",
  "rand 0.9.5",

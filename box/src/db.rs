@@ -122,6 +122,16 @@ impl Db {
         if !has_seen {
             conn.execute_batch("ALTER TABLE users ADD COLUMN last_seen INTEGER")?;
         }
+        let has_temp: bool = conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('rooms') WHERE name = 'temp'", [], |r| r.get(0))?;
+        if !has_temp {
+            conn.execute_batch("ALTER TABLE rooms ADD COLUMN temp INTEGER NOT NULL DEFAULT 0")?;
+        }
+        let has_voice_link: bool = conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('links') WHERE name = 'voice'", [], |r| r.get(0))?;
+        if !has_voice_link {
+            conn.execute_batch("ALTER TABLE links ADD COLUMN voice INTEGER NOT NULL DEFAULT 0")?;
+        }
+        // rooms players made live only while the box runs: gone after a restart
+        conn.execute("DELETE FROM rooms WHERE temp = 1", [])?;
         let db = Db { conn };
         if db.rooms()?.is_empty() {
             for (i, name) in ["الصالة · Lobby", "فريق 1 · Team 1", "فريق 2 · Team 2"].iter().enumerate() {
@@ -307,8 +317,15 @@ impl Db {
     }
 
     pub fn add_room(&self, name: &str) -> Result<i64> {
-        let pos: i64 = self.conn.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM rooms", [], |r| r.get(0))?;
+        let pos: i64 = self.conn.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM rooms WHERE temp = 0", [], |r| r.get(0))?;
         self.conn.execute("INSERT INTO rooms (name, position) VALUES (?1, ?2)", params![name.trim(), pos])?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// A room a player made: after the café's own rooms, deleted with its chat
+    /// when it closes (and at the next start)
+    pub fn add_temp_room(&self, name: &str) -> Result<i64> {
+        self.conn.execute("INSERT INTO rooms (name, position, temp) VALUES (?1, 1000000000, 1)", params![name.trim()])?;
         Ok(self.conn.last_insert_rowid())
     }
 
@@ -434,6 +451,18 @@ impl Db {
         Ok(())
     }
 
+    /// Also carry the room's voice to its channel (a Zrzur voice channel)
+    pub fn set_link_voice(&self, room: i64, on: bool) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE links SET voice = ?2 WHERE room = ?1", params![room, on as i64])? > 0)
+    }
+
+    /// Rooms whose voice goes to Zrzur: (room, channel)
+    pub fn voice_links(&self) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare("SELECT room, channel FROM links WHERE voice = 1 ORDER BY room")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn room_of_channel(&self, channel: &str) -> Result<Option<i64>> {
         Ok(self.conn.query_row("SELECT room FROM links WHERE channel = ?1", [channel], |r| r.get(0)).optional()?)
     }
@@ -519,6 +548,27 @@ mod tests {
         assert_eq!(db.sign_in("Nobody", "1234").unwrap(), Err(Problem::WrongNameOrPin));
         db.set_banned(u.id, true).unwrap();
         assert_eq!(db.sign_in("Abu Ali", "1234").unwrap(), Err(Problem::Banned));
+    }
+
+    #[test]
+    fn player_rooms_come_last_and_do_not_survive_a_restart() {
+        let dir = std::env::temp_dir().join(format!("zrzur-cafe-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rooms.db");
+        let _ = std::fs::remove_file(&path);
+        {
+            let db = Db::open(&path).unwrap();
+            let t = db.add_temp_room("Sami & Lina").unwrap();
+            let c = db.add_room("Team 3").unwrap();
+            let ids: Vec<i64> = db.rooms().unwrap().into_iter().map(|(id, _)| id).collect();
+            assert_eq!(ids.last(), Some(&t));
+            assert!(ids.iter().position(|i| *i == c) < ids.iter().position(|i| *i == t));
+        }
+        let db = Db::open(&path).unwrap();
+        assert!(db.rooms().unwrap().iter().all(|(_, n)| n != "Sami & Lina"));
+        assert!(db.rooms().unwrap().iter().any(|(_, n)| n == "Team 3"));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
