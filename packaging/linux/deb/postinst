@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+. /opt/zrzur-cafe-server/common.sh
+if [ "$1" = configure ]; then
+    zc_user
+    zc_first_password
+    zc_firewall || true
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable zrzur-cafe-server >/dev/null
+        systemctl restart zrzur-cafe-server
+        sleep 2
+        zc_hello
+    fi
+fi

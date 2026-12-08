@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then
+    if [ "$1" = remove ]; then
+        systemctl disable --now zrzur-cafe-server >/dev/null 2>&1 || true
+    else
+        systemctl stop zrzur-cafe-server >/dev/null 2>&1 || true
+    fi
+fi
+if [ "$1" = remove ]; then
+    . /opt/zrzur-cafe-server/common.sh
+    zc_firewall_off || true
+fi

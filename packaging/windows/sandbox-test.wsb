@@ -1,0 +1,18 @@
+<!-- Windows Sandbox: a clean Windows that installs both setups and tests them by
+     itself (sandbox-test.ps1), then closes. Put the setups, talkers.exe and
+     sandbox-test.ps1 in E:\zrzur-work\cafe-sandbox (or change HostFolder),
+     then open this file. The result: report.txt in that folder. -->
+<Configuration>
+  <Networking>Enable</Networking>
+  <MemoryInMB>3072</MemoryInMB>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>E:\zrzur-work\cafe-sandbox</HostFolder>
+      <SandboxFolder>C:\test</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -ExecutionPolicy Bypass -NoProfile -File C:\test\sandbox-test.ps1</Command>
+  </LogonCommand>
+</Configuration>

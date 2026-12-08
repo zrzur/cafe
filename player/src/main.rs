@@ -81,6 +81,35 @@ struct Args {
     addr: Option<String>,
     pc: String,
     lang: Lang,
+    /// more than one window on this PC (tests)
+    multi: bool,
+}
+
+/// `player.conf` next to the program, written by the installer for a whole
+/// café at once: `box=192.168.1.10`, `pc=PC-07`, `lang=ar` (one per line,
+/// `#` starts a note). The command line wins over it.
+fn read_conf(text: &str, a: &mut Args) {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let v = v.trim();
+        if v.is_empty() {
+            continue;
+        }
+        match k.trim() {
+            "box" => a.addr = Some(v.to_string()),
+            "pc" => a.pc = v.chars().take(40).collect(),
+            "lang" => {
+                if let Some(l) = Lang::from_code(v) {
+                    a.lang = l;
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn args() -> Args {
@@ -88,7 +117,11 @@ fn args() -> Args {
         addr: None,
         pc: std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "PC".into()),
         lang: Lang::system(),
+        multi: false,
     };
+    if let Some(text) = std::env::current_exe().ok().and_then(|e| std::fs::read_to_string(e.with_file_name("player.conf")).ok()) {
+        read_conf(&text, &mut a);
+    }
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.as_str() {
@@ -97,10 +130,55 @@ fn args() -> Args {
             "--lang" => {
                 a.lang = it.next().as_deref().and_then(Lang::from_code).unwrap_or(Lang::Ar);
             }
+            "--multi" => a.multi = true,
+            "--version" => {
+                println!("zrzur-cafe {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
             _ => {}
         }
     }
     a
+}
+
+/// One window per person on a PC: starting it again (the shortcut, while it
+/// already started with Windows) brings the open one to the front
+#[cfg(windows)]
+fn already_open() -> bool {
+    use windows_sys::Win32::Foundation::{GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, LPARAM};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, SetForegroundWindow, ShowWindow, SW_RESTORE};
+    // the open window: its title ends with "Zrzur Café" (the café's name may come first)
+    unsafe extern "system" fn found(w: HWND, out: LPARAM) -> BOOL {
+        let mut buf = [0u16; 256];
+        let n = GetWindowTextW(w, buf.as_mut_ptr(), buf.len() as i32);
+        if n > 0 && String::from_utf16_lossy(&buf[..n as usize]).ends_with("Zrzur Café") {
+            *(out as *mut HWND) = w;
+            return 0;
+        }
+        1
+    }
+    let name: Vec<u16> = "Local\\ZrzurCafePlayer\0".encode_utf16().collect();
+    // SAFETY: plain Win32 calls with NUL-ended strings; the mutex is kept for
+    // the program's whole life on purpose
+    unsafe {
+        let m = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        if m.is_null() || GetLastError() != ERROR_ALREADY_EXISTS {
+            return false;
+        }
+        let mut w: HWND = std::ptr::null_mut();
+        EnumWindows(Some(found), &mut w as *mut HWND as LPARAM);
+        if !w.is_null() {
+            ShowWindow(w, SW_RESTORE);
+            SetForegroundWindow(w);
+        }
+    }
+    true
+}
+
+#[cfg(not(windows))]
+fn already_open() -> bool {
+    false
 }
 
 /// ١٢٣٤ and ۱۲۳۴ (Arabic and Persian keyboards) are 1234
@@ -807,16 +885,23 @@ impl App {
                     outside: false,
                 })
                 .collect();
-            v.extend(r.outside.iter().map(|n| VoiceMember {
-                name: n.clone().into(),
+            let outside = |name: &str, speaking: bool| VoiceMember {
+                name: name.into(),
                 tint: Color::from_rgb_u8(0x8B, 0x93, 0xB5),
                 muted: false,
                 deafened: false,
-                // the box carries everyone from Zrzur as one voice, "zrzur"
-                speaking: self.speakers.contains(zrzur_cafe_proto::BRIDGE_ID),
+                speaking,
                 me: false,
                 outside: true,
-            }));
+            };
+            if r.outside_people.is_empty() {
+                // an older box carries everyone from Zrzur as one voice, "zrzur"
+                let one = self.speakers.contains(zrzur_cafe_proto::BRIDGE_ID);
+                v.extend(r.outside.iter().map(|n| outside(n, one)));
+            } else {
+                // each one is their own voice in the room
+                v.extend(r.outside_people.iter().map(|p| outside(&p.name, self.speakers.contains(&p.id))));
+            }
             v
         };
         let rooms: Vec<RoomData> = self
@@ -902,7 +987,7 @@ impl App {
                     limit: r.limit as i32,
                     linked: r.linked,
                     blocked,
-                    count: (r.voice.len() + r.outside.len()) as i32,
+                    count: (r.voice.len() + r.outside.len().max(r.outside_people.len())) as i32,
                 }
             })
             .unwrap_or_default();
@@ -1225,6 +1310,9 @@ fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,livekit=warn,libwebrtc=warn")).init();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let a = args();
+    if !a.multi && already_open() {
+        return Ok(());
+    }
     select_backend()?;
     let ui = AppWindow::new()?;
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
@@ -1559,5 +1647,30 @@ mod tests {
             assert!(!s.finding.is_empty() && !s.zero_net.is_empty() && !s.pin_hint.is_empty());
             assert!(!words::problem(l, Problem::Banned).is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod conf_tests {
+    use super::*;
+
+    #[test]
+    fn the_installer_s_file_sets_the_box_and_the_pc() {
+        let mut a = Args { addr: None, pc: "DESKTOP-1".into(), lang: Lang::En, multi: false };
+        read_conf("# written by the installer
+box = 192.168.1.10
+pc=PC-07
+lang=ar
+unknown=1
+broken line
+", &mut a);
+        assert_eq!(a.addr.as_deref(), Some("192.168.1.10"));
+        assert_eq!(a.pc, "PC-07");
+        assert!(matches!(a.lang, Lang::Ar));
+        // empty values change nothing
+        read_conf("box=
+lang=xx", &mut a);
+        assert_eq!(a.addr.as_deref(), Some("192.168.1.10"));
+        assert!(matches!(a.lang, Lang::Ar));
     }
 }

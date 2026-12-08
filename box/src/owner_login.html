@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Zrzur Café</title>
+<style>
+  /* Sign-in to the owner screen from another device on the café's network */
+  @font-face { font-family: "Plex Arabic"; font-weight: 400; src: url(/fonts/arabic-400.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 600; src: url(/fonts/arabic-600.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 700; src: url(/fonts/arabic-700.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 400; src: url(/fonts/latin-400.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 600; src: url(/fonts/latin-600.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
+  @font-face { font-family: "Plex Arabic"; font-weight: 700; src: url(/fonts/latin-700.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
+  :root { --frame: #0A0B12; --field: #0D0E17; --box: #191B2A; --line-strong: #2E3249; --ink: #F0F1F8; --sec: #A1A5B8;
+    --accent: #E0195F; --accent-hover: #C8155A; --coral: #F27488; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: radial-gradient(1200px 600px at 50% -10%, #2A0F22 0%, #0A0B12 60%); color: var(--ink); display: grid; place-items: center;
+    font: 14px/1.5 "Plex Arabic", "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, sans-serif; padding: 16px; }
+  button, input, select { font: inherit; color: inherit; }
+  .card { width: 100%; max-width: 380px; background: var(--box); border: 1px solid var(--line-strong); border-radius: 16px; padding: 28px 24px 22px; box-shadow: 0 24px 60px #0008; }
+  .logo { display: block; width: 56px; height: 56px; margin: 0 auto 6px; }
+  h1 { font-size: 20px; text-align: center; margin: 0 0 4px; }
+  p { color: var(--sec); text-align: center; margin: 0 0 18px; font-size: 13px; }
+  label { display: block; font-size: 12.5px; font-weight: 600; color: var(--sec); margin-bottom: 6px; }
+  input { width: 100%; height: 42px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--field); padding: 0 12px; outline: none; }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #E0195F33; }
+  button.go { width: 100%; height: 42px; margin-top: 14px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+  button.go:hover { background: var(--accent-hover); }
+  button.go:disabled { opacity: .6; cursor: default; }
+  .err { color: var(--coral); min-height: 20px; margin-top: 10px; font-size: 13px; text-align: center; }
+  .foot { display: flex; justify-content: center; margin-top: 10px; }
+  select { background: transparent; border: 0; color: var(--sec); font-size: 12.5px; cursor: pointer; }
+  select option { background: var(--box); }
+</style>
+</head>
+<body>
+<form class="card" id="f">
+  <svg class="logo" viewBox="14 28 228 228" aria-hidden="true"><path fill="#F0F1F8" fill-rule="evenodd" d="M 84 78 L 172 78 C 181 78 187 81 193 88 L 226 124 C 237 136 237 148 226 159 L 210 175 C 199 186 185 186 175 176 L 166 167 C 162 163 157 161 150 161 L 106 161 C 99 161 94 163 90 167 L 81 176 C 71 186 57 186 46 175 L 30 159 C 19 148 19 136 30 124 L 63 88 C 69 81 75 78 84 78 Z M 68 126 C 70 113 78 104 89 104 C 102 103 112 112 115 125 C 117 132 112 135 107 131 C 101 126 96 122 91 122 C 85 122 80 126 75 131 C 70 135 67 132 68 126 Z M 188 126 C 186 113 178 104 167 104 C 154 103 144 112 141 125 C 139 132 144 135 149 131 C 155 126 160 122 165 122 C 171 122 176 126 181 131 C 186 135 189 132 188 126 Z"/></svg>
+  <h1 id="t-title"></h1>
+  <p id="t-sub"></p>
+  <label for="pw" id="t-pw"></label>
+  <input id="pw" type="password" autocomplete="current-password" required maxlength="128" autofocus>
+  <button class="go" id="go"></button>
+  <div class="err" id="err" role="alert"></div>
+  <div class="foot"><select id="lang" aria-label="Language">
+    <option value="ar">العربية</option><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option>
+    <option value="es">Español</option><option value="ru">Русский</option><option value="zh">简体中文</option></select></div>
+</form>
+<script>
+"use strict";
+const LANGS = ["ar", "en", "de", "fr", "es", "ru", "zh"];
+const W = {
+  title: ["لوحة صاحب المقهى", "Owner's panel", "Inhaber-Ansicht", "Espace du gérant", "Panel del dueño", "Панель владельца", "店主面板"],
+  sub: ["أدخل كلمة مرور اللوحة لتفتحها من هذا الجهاز", "Enter the panel's password to open it on this device", "Gib das Passwort der Ansicht ein, um sie auf diesem Gerät zu öffnen", "Saisis le mot de passe du panneau pour l'ouvrir sur cet appareil", "Escribe la contraseña del panel para abrirlo en este dispositivo", "Введите пароль панели, чтобы открыть её на этом устройстве", "输入面板密码，在此设备上打开"],
+  pw: ["كلمة المرور", "Password", "Passwort", "Mot de passe", "Contraseña", "Пароль", "密码"],
+  go: ["دخول", "Sign in", "Anmelden", "Se connecter", "Entrar", "Войти", "登录"],
+  wrong: ["كلمة المرور غير صحيحة", "Wrong password", "Falsches Passwort", "Mot de passe incorrect", "Contraseña incorrecta", "Неверный пароль", "密码错误"],
+  wait: ["محاولات كثيرة. انتظر خمس دقائق ثم حاول مرة أخرى.", "Too many tries. Wait five minutes, then try again.", "Zu viele Versuche. Warte fünf Minuten und versuche es dann erneut.", "Trop d'essais. Attends cinq minutes, puis réessaie.", "Demasiados intentos. Espera cinco minutos y vuelve a intentarlo.", "Слишком много попыток. Подождите пять минут и попробуйте снова.", "尝试次数过多。请等五分钟后再试。"],
+  down: ["لا يصل الطلب إلى الصندوق", "The box cannot be reached", "Die Box ist nicht erreichbar", "Le boîtier est injoignable", "No se puede llegar a la caja", "Сервер недоступен", "无法连接到服务器"],
+};
+let lang = localStorage.getItem("lang") || (navigator.language || "ar").slice(0, 2);
+if (!LANGS.includes(lang)) lang = "en";
+const $ = id => document.getElementById(id);
+const t = k => W[k][LANGS.indexOf(lang)];
+function words() {
+  document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  for (const k of ["title", "sub", "pw", "go"]) $(k === "title" || k === "sub" || k === "pw" ? "t-" + k : k).textContent = t(k);
+  $("lang").value = lang;
+}
+$("lang").onchange = e => { lang = e.target.value; localStorage.setItem("lang", lang); words(); };
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  $("go").disabled = true; $("err").textContent = "";
+  try {
+    const r = await fetch("/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
+    if (r.ok) return location.reload();
+    $("err").textContent = t(r.status === 429 ? "wait" : "wrong");
+    $("pw").select();
+  } catch (err) { $("err").textContent = t("down"); }
+  $("go").disabled = false;
+};
+words();
+</script>
+</body>
+</html>

@@ -221,8 +221,16 @@ async fn receiver(hub: Hub, link: Link, c: Config) {
     }
 }
 
+/// The events address with its path: `wss://events.zrzur.com` must ask for
+/// `/?version=1…` (a bare `?…` makes the request line `GET ?…`, refused with 400)
+fn events_url(base: &str) -> String {
+    let base = base.trim_end_matches('/');
+    let has_path = base.split_once("://").is_some_and(|(_, rest)| rest.contains('/'));
+    format!("{base}{}?version=1&format=json", if has_path { "" } else { "/" })
+}
+
 async fn listen(hub: &Hub, link: &Link, c: &Config, http: &reqwest::Client) -> Result<()> {
-    let url = format!("{}?version=1&format=json", c.events.trim_end_matches('/'));
+    let url = events_url(&c.events);
     let (mut ws, _) = tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(&url)).await.context("timeout")??;
     let auth = json!({ "type": "Authenticate", "token": c.token }).to_string();
     count(hub, auth.len()).await;
@@ -326,5 +334,15 @@ mod tests {
         assert!(!t.contains("@everyone"));
         assert!(!t.contains("@online"));
         assert_eq!(plain("just words"), "just words");
+    }
+}
+
+#[cfg(test)]
+mod url_tests {
+    #[test]
+    fn the_events_address_always_has_a_path() {
+        assert_eq!(super::events_url("wss://events.zrzur.com"), "wss://events.zrzur.com/?version=1&format=json");
+        assert_eq!(super::events_url("wss://events.zrzur.com/"), "wss://events.zrzur.com/?version=1&format=json");
+        assert_eq!(super::events_url("ws://127.0.0.1:9000/ws"), "ws://127.0.0.1:9000/ws?version=1&format=json");
     }
 }

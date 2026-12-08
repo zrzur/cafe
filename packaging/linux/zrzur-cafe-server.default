@@ -1,0 +1,6 @@
+# Zrzur Café server: more options for the box (then: systemctl restart zrzur-cafe-server)
+#
+# The address players reach this server at, when it has several networks
+# (Docker, VPN, a second card): voice then uses that one only.
+#   ZRZUR_CAFE_ARGS="--voice-ip 192.168.1.10"
+ZRZUR_CAFE_ARGS=""

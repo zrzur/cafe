@@ -82,7 +82,7 @@ pub struct State {
     pub temp: HashMap<i64, TempRoom>,
     /// Café rooms whose voice is linked with Zrzur, and who is in the Zrzur
     /// channel now (filled by the voice bridge)
-    pub outside: HashMap<i64, Vec<String>>,
+    pub outside: HashMap<i64, Vec<zrzur_cafe_proto::OutsidePerson>>,
     /// Why a room's voice bridge could not start (for the owner)
     pub bridge_error: HashMap<i64, String>,
 }
@@ -227,7 +227,8 @@ impl State {
                     locked: t.is_some_and(|t| t.locked),
                     limit: t.map(|t| t.limit).unwrap_or(0),
                     linked: self.outside.contains_key(&id),
-                    outside: self.outside.get(&id).cloned().unwrap_or_default(),
+                    outside: self.outside.get(&id).map(|v| v.iter().map(|p| p.name.clone()).collect()).unwrap_or_default(),
+                    outside_people: self.outside.get(&id).cloned().unwrap_or_default(),
                 }
             })
             .collect()

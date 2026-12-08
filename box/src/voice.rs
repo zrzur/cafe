@@ -12,7 +12,7 @@ use base64::Engine;
 use hmac::{Hmac, Mac};
 use serde_json::json;
 use sha2::Sha256;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::process::{Child, Command};
 
@@ -76,18 +76,26 @@ pub fn player_token(keys: &Keys, room: i64, user: i64, name: &str, may_speak: bo
 
 /// The bridge's token for a room: it brings the voices from Zrzur in and
 /// takes the café's out (identity `zrzur`)
-pub fn bridge_token(keys: &Keys, room: i64) -> String {
+/// A token for the voice bridge in a café room. `who`: None for the bridge's
+/// ear (hears the café's players, says nothing), or a person from Zrzur
+/// (their café identity and name), who speaks there with their own voice
+pub fn bridge_token(keys: &Keys, room: i64, who: Option<(&str, &str)>) -> String {
     let t = now();
+    let (sub, name, speak) = match who {
+        Some((id, name)) => (id, name, true),
+        None => (crate::bridge::IDENTITY, "Zrzur", false),
+    };
+    let sources: &[&str] = if speak { &["microphone"] } else { &[] };
     jwt(
         keys,
         json!({
             "iss": keys.key,
-            "sub": crate::bridge::IDENTITY,
-            "name": "Zrzur",
+            "sub": sub,
+            "name": name,
             "nbf": t - 10,
             "exp": t + 24 * 3600,
-            "video": { "room": room_name(room), "roomJoin": true, "canPublish": true,
-                       "canPublishSources": ["microphone"], "canSubscribe": true, "canPublishData": false }
+            "video": { "room": room_name(room), "roomJoin": true, "canPublish": speak,
+                       "canPublishSources": sources, "canSubscribe": !speak, "canPublishData": false }
         }),
     )
 }
@@ -97,8 +105,11 @@ fn admin_token(keys: &Keys, room: &str) -> String {
     jwt(keys, json!({ "iss": keys.key, "nbf": t - 10, "exp": t + 60, "video": { "room": room, "roomAdmin": true } }))
 }
 
-/// The config file the voice server starts with
-pub fn config(keys: &Keys) -> String {
+/// The config file the voice server starts with. `ip`: the address players
+/// reach the box at, when the box has several networks (else it offers all)
+pub fn config(keys: &Keys, ip: Option<&str>) -> String {
+    let node_ip = ip.map(|ip| format!("  node_ip: {ip}
+")).unwrap_or_default();
     format!(
         "port: {VOICE_PORT}
 bind_addresses:
@@ -109,7 +120,7 @@ rtc:
   port_range_end: {UDP_LAST}
   # the café's network only: never ask the internet for our address
   use_external_ip: false
-room:
+{node_ip}room:
   auto_create: true
   empty_timeout: 60
   max_participants: 100
@@ -129,6 +140,16 @@ pub struct Server {
     http: reqwest::Client,
     /// Tests: say it runs without a voice server (calls to it just fail)
     pretend: bool,
+    /// How it was started, to start it again if it stops
+    how: Option<Start>,
+}
+
+/// What the voice server was started with
+#[derive(Clone)]
+pub struct Start {
+    pub binary: PathBuf,
+    pub data: PathBuf,
+    pub ip: Option<String>,
 }
 
 /// Where the voice server program is: next to the box, or where `--livekit` says
@@ -194,9 +215,10 @@ fn bind_to_box(pid: u32) {
 }
 
 impl Server {
-    pub async fn start(binary: &Path, data: &Path, keys: Keys) -> Result<Self> {
+    pub async fn start(how: Start, keys: Keys) -> Result<Self> {
+        let (binary, data) = (how.binary.as_path(), how.data.as_path());
         let conf = data.join("livekit.yaml");
-        std::fs::write(&conf, config(&keys)).context("write the voice server's config")?;
+        std::fs::write(&conf, config(&keys, how.ip.as_deref())).context("write the voice server's config")?;
         // a voice server left over from a box that did not end cleanly (power
         // cut, crash, killed) still holds the port: stop it first
         let pid_file = data.join("livekit.pid");
@@ -216,7 +238,9 @@ impl Server {
             }
         }
         let mut cmd = Command::new(binary);
-        cmd.arg("--config").arg(&conf).stdout(Stdio::null()).stderr(Stdio::inherit()).kill_on_drop(true);
+        // its own log next to the box's data (kept short: started fresh each time)
+        let err = std::fs::File::create(data.join("livekit.log")).map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+        cmd.arg("--config").arg(&conf).stdout(Stdio::null()).stderr(err).kill_on_drop(true);
         #[cfg(windows)]
         {
             // no console window of its own
@@ -228,7 +252,7 @@ impl Server {
             #[cfg(windows)]
             bind_to_box(pid);
         }
-        let server = Server { child: Some(child), keys, http: reqwest::Client::new(), pretend: false };
+        let server = Server { child: Some(child), keys, http: reqwest::Client::new(), pretend: false, how: Some(how.clone()) };
         // ready when its port answers
         for _ in 0..50 {
             if port_open().await {
@@ -241,12 +265,12 @@ impl Server {
 
     /// Without a voice server (tests): tokens only
     pub fn none(keys: Keys) -> Self {
-        Server { child: None, keys, http: reqwest::Client::new(), pretend: false }
+        Server { child: None, keys, http: reqwest::Client::new(), pretend: false, how: None }
     }
 
     /// Tests: a voice server that "runs" (tokens are handed out)
     pub fn pretend(keys: Keys) -> Self {
-        Server { child: None, keys, http: reqwest::Client::new(), pretend: true }
+        Server { child: None, keys, http: reqwest::Client::new(), pretend: true, how: None }
     }
 
     pub fn running(&mut self) -> bool {
@@ -262,7 +286,15 @@ impl Server {
 
     /// A handle for calls made later from a task (the state's lock released)
     pub fn handle(&self) -> Server {
-        Server { child: None, keys: self.keys.clone(), http: self.http.clone(), pretend: self.pretend }
+        Server { child: None, keys: self.keys.clone(), http: self.http.clone(), pretend: self.pretend, how: None }
+    }
+
+    /// Started for real, and stopped since (crashed, killed): how to start it again
+    pub fn stopped(&mut self) -> Option<Start> {
+        if self.child.is_some() && !self.running() {
+            return self.how.clone();
+        }
+        None
     }
 
     async fn call(&self, method: &str, room: &str, body: serde_json::Value) -> Result<()> {
@@ -324,8 +356,12 @@ mod tests {
 
     #[test]
     fn the_voice_server_stays_on_the_local_network() {
-        let c = config(&Keys { key: "k".into(), secret: "s".into() });
+        let c = config(&Keys { key: "k".into(), secret: "s".into() }, None);
         assert!(c.contains("use_external_ip: false"));
         assert!(!c.contains("stun"));
+        assert!(!c.contains("node_ip"));
+        let c = config(&Keys { key: "k".into(), secret: "s".into() }, Some("192.168.1.10"));
+        assert!(c.contains("  node_ip: 192.168.1.10
+"), "{c}");
     }
 }

@@ -42,6 +42,15 @@ pub fn remote_author(name: &str) -> User {
     User { id: -1, name: format!("{name} · Zrzur") }
 }
 
+/// The owner screen's password, stored as an Argon2 hash
+pub fn password_hash(password: &str) -> Result<String> {
+    Ok(Argon2::default().hash_password(password.as_bytes(), &new_salt()).map_err(|e| anyhow::anyhow!("hash: {e}"))?.to_string())
+}
+
+pub fn password_ok(hash: &str, password: &str) -> bool {
+    !hash.is_empty() && PasswordHash::new(hash).map(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok()).unwrap_or(false)
+}
+
 pub fn new_token() -> String {
     use base64::Engine;
     let bytes: [u8; 24] = rand::random();

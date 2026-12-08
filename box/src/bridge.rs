@@ -4,11 +4,18 @@
 //!
 //! Off until the owner links a room with a channel *and* turns its voice on
 //! (owner screen → Zrzur link). Then, while at least one player is in that
-//! room's voice, the box joins the Zrzur channel as the café's bot and joins
-//! the café room as `zrzur`, and carries the voices both ways:
+//! room's voice, the box joins the Zrzur channel as the café's bot and
+//! carries the voices both ways:
 //!
-//! - everyone in the café room → one mixed voice into the Zrzur channel;
-//! - everyone in the Zrzur channel → one mixed voice into the café room.
+//! - **Zrzur → café: each person on their own.** Everyone speaking in the
+//!   Zrzur channel joins the café room as their own voice (`zrzur-<id>`, their
+//!   Zrzur name), passed on as it came: no mixing, no second noise filter, at
+//!   the café's voice quality. Players see each one speak and can set each
+//!   one's volume, as for a player in the café.
+//! - **café → Zrzur: everyone in one clear voice.** The box hears the café
+//!   room (as `zrzur`) and sends its players to Zrzur as the bot's one voice
+//!   (Zrzur Voice plays one voice per person), mixed with headroom and a soft
+//!   limit, so two loud players together are not clipped.
 //!
 //! A voice never goes back to the side it came from (no echo loop). The
 //! bridge leaves both 30 s after the last café player left. Players see the
@@ -17,36 +24,57 @@
 use crate::hub::Hub;
 use crate::zrzur::Config;
 use anyhow::{anyhow, Context, Result};
+use futures_util::StreamExt;
 use livekit::options::{AudioEncoding, TrackPublishOptions};
 use livekit::prelude::*;
 use livekit::webrtc::audio_frame::AudioFrame;
 use livekit::webrtc::audio_source::native::NativeAudioSource;
 use livekit::webrtc::audio_source::{AudioSourceOptions, RtcAudioSource};
 use livekit::webrtc::audio_stream::native::NativeAudioStream;
-use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
+use zrzur_cafe_proto::{is_from_zrzur, outside_id, OutsidePerson};
 
-/// The bridge's identity in the café room (players hear it as the Zrzur side)
+/// The bridge's identity in the café room (it only listens there)
 pub const IDENTITY: &str = zrzur_cafe_proto::BRIDGE_ID;
 const RATE: u32 = 48_000;
 const FRAME: usize = 480;
-/// A voice starts to play once this much is buffered (absorbs network jitter)
+/// A café voice joins the mix once this much is buffered (absorbs jitter)
 const PRIME: usize = 3 * FRAME;
 /// More than this waiting: the oldest is dropped (keeps the delay low)
 const MOST: usize = 20 * FRAME;
-/// The voice sent to Zrzur: the Zrzur app's own voice rate
-const OUT_BITRATE: u64 = 64_000;
+/// The café's voice sent to Zrzur: several people in one voice, so more
+/// than one speaker's worth (Opus at 96 kb/s is clear for a mixed room)
+const TO_ZRZUR_BITRATE: u64 = 96_000;
+/// What one person speaking in Zrzur costs coming in (a guess, for the
+/// owner's internet figure; Zrzur's apps send about this)
+const FROM_ZRZUR_GUESS: u64 = 48_000;
+/// Below this, the mix passes untouched; above, it bends softly to the top
+const KNEE: f32 = 24_576.0;
 /// How long the bridge stays with nobody from the café in the room
 const LINGER: Duration = Duration::from_secs(30);
 /// After a failure (internet down, bot not allowed), wait before trying again
 const RETRY: Duration = Duration::from_secs(30);
 
-/// The voices of one side, mixed 10 ms at a time
+/// Above the knee, bend the sum softly towards the top instead of cutting it
+fn limit(v: i32) -> i16 {
+    let x = v as f32;
+    let a = x.abs();
+    if a <= KNEE {
+        return v as i16;
+    }
+    let room = i16::MAX as f32 - KNEE;
+    let y = KNEE + room * ((a - KNEE) / room).tanh();
+    y.copysign(x) as i16
+}
+
+/// The café's voices, mixed 10 ms at a time for Zrzur
 #[derive(Default)]
 pub struct Mixer {
     voices: HashMap<String, (VecDeque<i16>, bool)>,
@@ -87,59 +115,114 @@ impl Mixer {
             }
             any = true;
         }
-        any.then(|| acc.iter().map(|v| (*v).clamp(i16::MIN as i32, i16::MAX as i32) as i16).collect())
+        any.then(|| acc.iter().map(|v| limit(*v)).collect())
     }
 }
 
-/// One side of the bridge: a room joined, our voice in it, and its people's
-/// voices collected
-struct Side {
+/// Room options for the bridge's connections. `lan`: the café's own voice
+/// server, where nothing asks the internet for our address
+fn options(lan: Option<&str>, subscribe: bool) -> RoomOptions {
+    let mut o = RoomOptions::default();
+    o.auto_subscribe = subscribe;
+    o.adaptive_stream = false;
+    o.dynacast = false;
+    if let Some(url) = lan {
+        o.rtc_config.ice_servers = vec![livekit::webrtc::peer_connection_factory::IceServer {
+            urls: vec![format!("stun:{}", url.trim_start_matches("ws://").trim_end_matches('/'))],
+            username: String::new(),
+            password: String::new(),
+        }];
+    }
+    o
+}
+
+/// A voice we speak with in a room: frames pushed by hand, no processing
+/// (what we pass on was cleaned where it was recorded)
+async fn speak(room: &Room, bitrate: u64, red: bool) -> Result<NativeAudioSource> {
+    let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 1, 100);
+    let track = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
+    let options = TrackPublishOptions {
+        source: TrackSource::Microphone,
+        dtx: true,
+        red,
+        audio_encoding: Some(AudioEncoding { max_bitrate: bitrate }),
+        ..Default::default()
+    };
+    room.local_participant().publish_track(LocalTrack::Audio(track), options).await.context("publish")?;
+    Ok(source)
+}
+
+/// Where the people from Zrzur go: the café room, its keys, its quality
+#[derive(Clone)]
+struct Cafe {
+    url: String,
+    keys: crate::voice::Keys,
+    room: i64,
+    bitrate: u64,
+    /// 10 ms frames carried in from Zrzur (for the owner's internet figure)
+    frames_in: Arc<AtomicU64>,
+}
+
+/// One person from Zrzur, speaking in the café room as themselves until
+/// `stop` fires (or is dropped)
+async fn carry(cafe: Cafe, person: OutsidePerson, track: RemoteAudioTrack, stop: oneshot::Receiver<()>) -> Result<()> {
+    let token = crate::voice::bridge_token(&cafe.keys, cafe.room, Some((&person.id, &person.name)));
+    let (room, _events) = Room::connect(&cafe.url, &token, options(Some(&cafe.url), false))
+        .await
+        .with_context(|| format!("{} into the café room", person.name))?;
+    // the café's own network: no loss to cover, so no second copy (RED)
+    let source = speak(&room, cafe.bitrate, false).await?;
+    let mut voice = NativeAudioStream::new(track.rtc_track(), RATE as i32, 1);
+    tokio::pin!(stop);
+    loop {
+        tokio::select! {
+            f = voice.next() => match f {
+                Some(f) => {
+                    let _ = source.capture_frame(&f).await;
+                    cafe.frames_in.fetch_add(1, Ordering::Relaxed);
+                }
+                None => break,
+            },
+            _ = &mut stop => break,
+        }
+    }
+    let _ = room.close().await;
+    Ok(())
+}
+
+/// The bridge in the Zrzur channel: the café's voice out, and each person
+/// there carried into the café room
+struct Zrzur {
     room: Arc<Room>,
     source: NativeAudioSource,
     reader: JoinHandle<()>,
 }
 
-impl Side {
-    async fn join(url: &str, token: &str, lan_stun: bool, mix: Arc<Mutex<Mixer>>, people: Option<Arc<Mutex<Vec<String>>>>) -> Result<Side> {
-        let mut options = RoomOptions::default();
-        options.auto_subscribe = true;
-        options.adaptive_stream = false;
-        options.dynacast = false;
-        if lan_stun {
-            // the café side: nothing asks the internet for our address
-            options.rtc_config.ice_servers = vec![livekit::webrtc::peer_connection_factory::IceServer {
-                urls: vec![format!("stun:{}", url.trim_start_matches("ws://").trim_end_matches('/'))],
-                username: String::new(),
-                password: String::new(),
-            }];
-        }
-        let (room, mut events) = Room::connect(url, token, options).await.with_context(|| format!("join {url}"))?;
+impl Zrzur {
+    async fn join(url: &str, token: &str, cafe: Cafe, people: Arc<Mutex<Vec<OutsidePerson>>>) -> Result<Zrzur> {
+        let (room, mut events) = Room::connect(url, token, options(None, true)).await.with_context(|| format!("join {url}"))?;
         let room = Arc::new(room);
-        let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 1, 200);
-        let track = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
-        let options = TrackPublishOptions {
-            source: TrackSource::Microphone,
-            dtx: true,
-            red: true,
-            audio_encoding: Some(AudioEncoding { max_bitrate: OUT_BITRATE }),
-            ..Default::default()
-        };
-        room.local_participant().publish_track(LocalTrack::Audio(track), options).await.context("publish")?;
-        let names = |room: &Room| -> Vec<String> {
-            let mut v: Vec<String> = room
+        // the internet: RED sends each bit of voice twice, so a lost packet
+        // is not a gap
+        let source = speak(&room, TO_ZRZUR_BITRATE, true).await?;
+        let list = |room: &Room| -> Vec<OutsidePerson> {
+            let mut v: Vec<OutsidePerson> = room
                 .remote_participants()
                 .values()
-                .map(|p| if p.name().is_empty() { p.identity().as_str().to_string() } else { p.name().to_string() })
+                .map(|p| {
+                    let id = p.identity().as_str().to_string();
+                    let name = if p.name().is_empty() { id.clone() } else { p.name().to_string() };
+                    OutsidePerson { id: outside_id(&id), name }
+                })
                 .collect();
-            v.sort_by_key(|n| n.to_lowercase());
+            v.sort_by_key(|p| p.name.to_lowercase());
             v
         };
-        if let Some(p) = &people {
-            *p.lock() = names(&room);
-        }
+        *people.lock() = list(&room);
         let r = room.clone();
         let reader = tokio::spawn(async move {
-            let mut readers: HashMap<String, JoinHandle<()>> = HashMap::new();
+            // each person carried into the café: dropping the sender ends it
+            let mut carried: HashMap<String, oneshot::Sender<()>> = HashMap::new();
             while let Some(e) = events.recv().await {
                 match e {
                     RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(track), participant, publication } => {
@@ -147,6 +230,71 @@ impl Side {
                             continue;
                         }
                         let who = participant.identity().as_str().to_string();
+                        let name = if participant.name().is_empty() { who.clone() } else { participant.name().to_string() };
+                        let person = OutsidePerson { id: outside_id(&who), name };
+                        let (tx, rx) = oneshot::channel();
+                        // a new track of the same person replaces the old one
+                        carried.insert(who.clone(), tx);
+                        let cafe = cafe.clone();
+                        tokio::spawn(async move {
+                            let name = person.name.clone();
+                            if let Err(e) = carry(cafe, person, track, rx).await {
+                                log::warn!("voice bridge: carrying {name}: {e:#}");
+                            }
+                        });
+                    }
+                    RoomEvent::TrackUnsubscribed { participant, publication, .. } => {
+                        if publication.source() == TrackSource::Microphone {
+                            carried.remove(participant.identity().as_str());
+                        }
+                    }
+                    RoomEvent::ParticipantDisconnected(participant) => {
+                        carried.remove(participant.identity().as_str());
+                    }
+                    RoomEvent::Disconnected { .. } => break,
+                    _ => {}
+                }
+                *people.lock() = list(&r);
+            }
+            // leaving: everyone carried leaves the café room too
+            drop(carried);
+        });
+        Ok(Zrzur { room, source, reader })
+    }
+
+    async fn send(&self, samples: Vec<i16>) {
+        let frame = AudioFrame { data: samples.into(), sample_rate: RATE, num_channels: 1, samples_per_channel: FRAME as u32 };
+        let _ = self.source.capture_frame(&frame).await;
+    }
+
+    async fn leave(self) {
+        // aborting the reader drops its senders: the carried people leave
+        self.reader.abort();
+        let _ = self.room.close().await;
+    }
+}
+
+/// The bridge's ear in the café room: hears the café's players (never the
+/// people it carried in from Zrzur) and mixes them for Zrzur
+struct Ear {
+    room: Arc<Room>,
+    reader: JoinHandle<()>,
+}
+
+impl Ear {
+    async fn join(url: &str, token: &str, mix: Arc<Mutex<Mixer>>) -> Result<Ear> {
+        let (room, mut events) = Room::connect(url, token, options(Some(url), true)).await.with_context(|| format!("join {url}"))?;
+        let room = Arc::new(room);
+        let reader = tokio::spawn(async move {
+            let mut readers: HashMap<String, JoinHandle<()>> = HashMap::new();
+            while let Some(e) = events.recv().await {
+                match e {
+                    RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(track), participant, publication } => {
+                        let who = participant.identity().as_str().to_string();
+                        // their voice came from Zrzur: it never goes back
+                        if publication.source() != TrackSource::Microphone || is_from_zrzur(&who) {
+                            continue;
+                        }
                         let (m, id) = (mix.clone(), who.clone());
                         let task = tokio::spawn(async move {
                             let mut stream = NativeAudioStream::new(track.rtc_track(), RATE as i32, 1);
@@ -168,20 +316,12 @@ impl Side {
                     RoomEvent::Disconnected { .. } => break,
                     _ => {}
                 }
-                if let Some(p) = &people {
-                    *p.lock() = names(&r);
-                }
             }
             for (_, t) in readers {
                 t.abort();
             }
         });
-        Ok(Side { room, source, reader })
-    }
-
-    async fn send(&self, samples: Vec<i16>) {
-        let frame = AudioFrame { data: samples.into(), sample_rate: RATE, num_channels: 1, samples_per_channel: FRAME as u32 };
-        let _ = self.source.capture_frame(&frame).await;
+        Ok(Ear { room, reader })
     }
 
     async fn leave(self) {
@@ -317,14 +457,21 @@ pub async fn run(hub: Hub) {
 /// Carry the voices of one café room and one Zrzur channel both ways until stopped
 async fn bridge(hub: &Hub, http: &reqwest::Client, c: &Config, keys: &crate::voice::Keys, port: u16, room: i64, channel: &str) -> Result<()> {
     let (url, token) = zrzur_voice(http, c, channel).await?;
+    let local = format!("ws://127.0.0.1:{port}");
+    let cafe = Cafe {
+        url: local.clone(),
+        keys: keys.clone(),
+        room,
+        bitrate: hub.0.lock().await.bitrate() as u64,
+        frames_in: Arc::new(AtomicU64::new(0)),
+    };
     let from_cafe = Arc::new(Mutex::new(Mixer::default()));
-    let from_zrzur = Arc::new(Mutex::new(Mixer::default()));
-    let outside = Arc::new(Mutex::new(Vec::<String>::new()));
-    let remote = Side::join(&url, &token, false, from_zrzur.clone(), Some(outside.clone())).await?;
-    let local = match Side::join(&format!("ws://127.0.0.1:{port}"), &crate::voice::bridge_token(keys, room), true, from_cafe.clone(), None).await {
-        Ok(s) => s,
+    let outside = Arc::new(Mutex::new(Vec::<OutsidePerson>::new()));
+    let ear = Ear::join(&local, &crate::voice::bridge_token(keys, room, None), from_cafe.clone()).await?;
+    let remote = match Zrzur::join(&url, &token, cafe.clone(), outside.clone()).await {
+        Ok(z) => z,
         Err(e) => {
-            remote.leave().await;
+            ear.leave().await;
             return Err(e);
         }
     };
@@ -332,7 +479,7 @@ async fn bridge(hub: &Hub, http: &reqwest::Client, c: &Config, keys: &crate::voi
     log::info!("voice bridge of room {room} on");
     let mut every = tokio::time::interval(Duration::from_millis(10));
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Burst);
-    let mut shown: Vec<String> = vec![];
+    let mut shown: Vec<OutsidePerson> = vec![];
     let mut sent_bytes: u64 = 0;
     let mut ticks: u64 = 0;
     loop {
@@ -340,13 +487,7 @@ async fn bridge(hub: &Hub, http: &reqwest::Client, c: &Config, keys: &crate::voi
         let up = from_cafe.lock().frame();
         if let Some(f) = up {
             remote.send(f).await;
-            sent_bytes += OUT_BITRATE / 8 / 100;
-        }
-        let down = from_zrzur.lock().frame();
-        if let Some(f) = down {
-            local.send(f).await;
-            // what comes in from Zrzur costs about as much
-            sent_bytes += OUT_BITRATE / 8 / 100;
+            sent_bytes += TO_ZRZUR_BITRATE / 8 / 100;
         }
         ticks += 1;
         // twice a second: who is in the channel; every 10 s: the internet used
@@ -359,16 +500,19 @@ async fn bridge(hub: &Hub, http: &reqwest::Client, c: &Config, keys: &crate::voi
                 s.send_rooms();
             }
         }
-        if ticks % 1000 == 0 && sent_bytes > 0 {
-            let _ = hub.0.lock().await.db.add_net(sent_bytes);
+        if ticks % 1000 == 0 {
+            let came = cafe.frames_in.swap(0, Ordering::Relaxed) * (FROM_ZRZUR_GUESS / 8 / 100);
+            if sent_bytes + came > 0 {
+                let _ = hub.0.lock().await.db.add_net(sent_bytes + came);
+            }
             sent_bytes = 0;
         }
-        if remote.room.connection_state() == ConnectionState::Disconnected || local.room.connection_state() == ConnectionState::Disconnected {
+        if remote.room.connection_state() == ConnectionState::Disconnected || ear.room.connection_state() == ConnectionState::Disconnected {
             break;
         }
     }
     remote.leave().await;
-    local.leave().await;
+    ear.leave().await;
     Err(anyhow!("a side of the bridge disconnected"))
 }
 
@@ -385,13 +529,32 @@ mod tests {
         m.push("b", &[1500; 3 * FRAME]);
         let f = m.frame().unwrap();
         assert_eq!(f.len(), FRAME);
-        assert_eq!(f[0], 2500, "two voices add up");
+        assert_eq!(f[0], 2500, "two voices add up, untouched below the knee");
         m.remove("b");
         assert_eq!(m.frame().unwrap()[0], 1000);
+    }
+
+    #[test]
+    fn loud_voices_together_bend_instead_of_clipping() {
+        let mut m = Mixer::default();
         m.push("c", &[32_000; 3 * FRAME]);
         m.push("d", &[32_000; 3 * FRAME]);
-        m.remove("a");
-        assert_eq!(m.frame().unwrap()[0], i16::MAX, "two loud voices clip, they do not wrap");
+        let top = m.frame().unwrap()[0];
+        assert!(top > 30_000 && top <= i16::MAX, "{top}");
+        m.push("e", &[-32_000; 3 * FRAME]);
+        m.push("f", &[-32_000; 3 * FRAME]);
+        m.remove("c");
+        m.remove("d");
+        assert!(m.frame().unwrap()[0] < -30_000);
+        // the bend is smooth: louder in, louder out, never past the top
+        let mut last = limit(0);
+        for v in (0..200_000).step_by(997) {
+            let y = limit(v);
+            assert!(y >= last);
+            last = y;
+        }
+        assert_eq!(limit(1_000_000_000), i16::MAX);
+        assert_eq!(limit(KNEE as i32), KNEE as i16);
     }
 
     #[test]
@@ -401,5 +564,12 @@ mod tests {
             m.push("a", &[1; FRAME]);
         }
         assert!(m.voices["a"].0.len() <= MOST);
+    }
+
+    #[test]
+    fn voices_from_zrzur_never_go_back() {
+        assert!(is_from_zrzur(IDENTITY));
+        assert!(is_from_zrzur(&outside_id("01M9ABC")));
+        assert!(!is_from_zrzur("u12"));
     }
 }

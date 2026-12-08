@@ -222,14 +222,40 @@ pub struct Room {
     /// Linked with a Zrzur voice channel: people outside the café hear it
     #[serde(default)]
     pub linked: bool,
-    /// People in the linked Zrzur channel now (their names there)
+    /// People in the linked Zrzur channel now (their names there; kept for
+    /// players older than `outside_people`)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside: Vec<String>,
+    /// The same people, each with the voice identity they have in the café
+    /// room (`outside_id`): each one is their own voice there
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outside_people: Vec<OutsidePerson>,
+}
+
+/// Someone in a linked Zrzur channel, as the café room has them
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct OutsidePerson {
+    /// Their voice identity in the café room
+    pub id: String,
+    pub name: String,
+}
+
+/// The voice identity a person from Zrzur has in the café room
+pub fn outside_id(zrzur_identity: &str) -> String {
+    format!("{BRIDGE_PERSON}{zrzur_identity}")
+}
+
+/// Whether a café voice identity is someone carried in from Zrzur (or the
+/// bridge itself): their voices never go back to Zrzur
+pub fn is_from_zrzur(identity: &str) -> bool {
+    identity == BRIDGE_ID || identity.starts_with(BRIDGE_PERSON)
 }
 
 /// Longest room name; how many may be in a player's room
 /// The voice identity the box uses to carry a linked Zrzur channel into a café room
 pub const BRIDGE_ID: &str = "zrzur";
+/// Before the Zrzur identity of each person the bridge carries into a café room
+pub const BRIDGE_PERSON: &str = "zrzur-";
 pub const ROOM_NAME_MAX: usize = 30;
 pub const ROOM_LIMIT_MAX: u8 = 10;
 

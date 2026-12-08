@@ -1,0 +1,40 @@
+[Unit]
+Description=Zrzur Café server (accounts, rooms and voice for the café's PCs)
+Documentation=https://github.com/zrzur/cafe
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zrzur-cafe
+Group=zrzur-cafe
+EnvironmentFile=-/etc/default/zrzur-cafe-server
+ExecStart=/opt/zrzur-cafe-server/zrzur-cafe-box --data /var/lib/zrzur-cafe --no-browser $ZRZUR_CAFE_ARGS
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+# the café's data; nothing else of the system is written
+StateDirectory=zrzur-cafe
+StateDirectoryMode=0750
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

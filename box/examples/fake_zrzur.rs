@@ -5,8 +5,10 @@
 //! - answers the two calls the bridge makes (`GET /` and
 //!   `POST /channels/{id}/join_call`) on http://127.0.0.1:47890 for the bot
 //!   token `lab-bot-token`;
-//! - puts a "friend abroad" in the channel who speaks (a tone, one second on,
-//!   one second off) and says every 5 s whom it hears and how loud.
+//! - puts two friends abroad in the channel, each speaking their own tone
+//!   (Sami 220 Hz in even seconds, Lina 330 Hz in odd seconds, 6000 peak:
+//!   heard clean, about 4243 loud), and Sami says every 5 s whom he hears
+//!   and how loud. The café should hear them as two people, not one mix.
 //!
 //! Point a test box at it (settings zrzur_api = http://127.0.0.1:47890,
 //! zrzur_token = lab-bot-token, room linked with CHANNEL and its voice on).
@@ -78,21 +80,33 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(async move { axum::serve(listener, app).await });
     println!("[zrzur] ready on http://127.0.0.1:47890, channel {CHANNEL}");
 
-    // the friend at home
-    let (room, mut events) = Room::connect(&format!("ws://127.0.0.1:{PORT}"), &token(CHANNEL, "friend", "Sami (Berlin)"), RoomOptions::default()).await?;
+    // the friends at home
+    let lina = tokio::spawn(friend("lina", "Lina (Dubai)", 330.0, 1, secs, false));
+    friend("sami", "Sami (Berlin)", 220.0, 0, secs, true).await?;
+    let _ = lina.await;
+    let _ = lk.kill().await;
+    println!("done");
+    Ok(())
+}
+
+/// A friend in the channel: speaks `hz` in the seconds where n % 2 == `odd`;
+/// `report`: says every 5 s whom they hear
+async fn friend(id: &str, name: &str, hz: f64, odd: u64, secs: u64, report: bool) -> anyhow::Result<()> {
+    let (room, mut events) = Room::connect(&format!("ws://127.0.0.1:{PORT}"), &token(CHANNEL, id, name), RoomOptions::default()).await?;
     let source = NativeAudioSource::new(AudioSourceOptions::default(), 48_000, 1, 200);
     let track = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
     room.local_participant()
         .publish_track(LocalTrack::Audio(track), TrackPublishOptions { source: TrackSource::Microphone, ..Default::default() })
         .await?;
-    println!("[friend] Sami (Berlin) is in the channel");
+    println!("[friend] {name} is in the channel");
     let heard: Arc<parking_lot::Mutex<HashMap<String, f64>>> = Arc::default();
     let h = heard.clone();
+    let me = name.to_string();
     tokio::spawn(async move {
         while let Some(e) = events.recv().await {
             if let RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(t), participant, .. } = e {
                 let who = participant.name().to_string();
-                println!("[friend] hears a voice from {who}");
+                println!("[friend] {me} hears a voice from {who}");
                 let h = h.clone();
                 tokio::spawn(async move {
                     let mut s = NativeAudioStream::new(t.rtc_track(), 48_000, 1);
@@ -111,22 +125,19 @@ async fn main() -> anyhow::Result<()> {
     let mut n: u64 = 0;
     while start.elapsed().as_secs() < secs {
         every.tick().await;
-        // one second a 220 Hz voice-like tone, one second quiet
-        let on = (n / 100) % 2 == 0;
+        let on = (n / 100) % 2 == odd;
         let data: Vec<i16> = (0..480)
-            .map(|i| if on { ((((n * 480 + i) as f64) * 2.0 * std::f64::consts::PI * 220.0 / 48_000.0).sin() * 6000.0) as i16 } else { 0 })
+            .map(|i| if on { ((((n * 480 + i) as f64) * 2.0 * std::f64::consts::PI * hz / 48_000.0).sin() * 6000.0) as i16 } else { 0 })
             .collect();
         let _ = source.capture_frame(&AudioFrame { data: data.into(), sample_rate: 48_000, num_channels: 1, samples_per_channel: 480 }).await;
         n += 1;
-        if n % 500 == 0 {
+        if report && n % 500 == 0 {
             let mut m = heard.lock();
             let line: Vec<String> = m.iter().map(|(k, v)| format!("{k} {v:.0}")).collect();
-            println!("[friend] hears (loudest in 5 s): {}", if line.is_empty() { "nobody".into() } else { line.join(", ") });
+            println!("[friend] {name} hears (loudest in 5 s): {}", if line.is_empty() { "nobody".into() } else { line.join(", ") });
             m.clear();
         }
     }
     let _ = room.close().await;
-    let _ = lk.kill().await;
-    println!("done");
     Ok(())
 }

@@ -1,3 +1,9 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+*.sh text eol=lf
+packaging/linux/deb/* text eol=lf
+packaging/linux/*.service text eol=lf
+packaging/linux/*.default text eol=lf
+*.nsi text eol=crlf
+*.nsh text eol=crlf
