@@ -58,6 +58,12 @@ export global Theme {
     out property <color> coral-soft: #F2748829;
     out property <color> danger: #D92D2D;
     out property <color> danger-hover: #BF2424;
+    // the composer and account card
+    out property <color> dock-border: #F0F1F817;
+    // the quiet lines between panes
+    out property <color> subtle: #A0AAFF12;
+    // behind a call
+    out property <color> call-bg: #0C0D15;
 }
 
 global Icons {
@@ -80,6 +86,10 @@ global Icons {
     out property <string> chevron-start: "M15 6l-6 6 6 6";
     out property <string> users: "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M15 11a4 4 0 0 0 0-8 M11 15H7a5 5 0 0 0-5 5 2 2 0 0 0 2 2h10a2 2 0 0 0 2-2 5 5 0 0 0-5-5Z M17 15a5 5 0 0 1 5 5 2 2 0 0 1-2 2h-1.5";
     out property <string> wave: "M3 11v2M7 8v8M11 5v14M15 8v8M19 11v2";
+    out property <string> hash: "M4 9h16M4 15h16M10 3 8 21M16 3l-2 18";
+    out property <string> search: "M17.5 17.5 22 22 M20 11a9 9 0 1 0-18 0 9 9 0 0 0 18 0Z";
+    out property <string> chat: "M8 13.5h8m-8-5h4 M6.099 19q-1.949-.192-2.927-1.172C2 16.657 2 14.771 2 11v-.5c0-3.771 0-5.657 1.172-6.828S6.229 2.5 10 2.5h4c3.771 0 5.657 0 6.828 1.172S22 6.729 22 10.5v.5c0 3.771 0 5.657-1.172 6.828S17.771 19 14 19c-.56.012-1.007.055-1.445.155-1.199.276-2.309.89-3.405 1.424-1.563.762-2.344 1.143-2.834.786-.938-.698-.021-2.863.184-3.865";
+    out property <string> phone: "M9.159 5.712 8.75 4.792c-.268-.603-.401-.905-.602-1.135a2 2 0 0 0-.857-.588C7.003 2.97 6.673 2.97 6.012 2.97c-.966 0-1.45 0-1.855.186a2.2 2.2 0 0 0-1.142 1.32c-.135.44-.094.893-.011 1.798.884 9.65 6.172 14.938 15.822 15.822.905.083 1.357.124 1.798-.011a2.2 2.2 0 0 0 1.32-1.142c.186-.405.186-.889.186-1.855 0-.661 0-.991-.098-1.28a2 2 0 0 0-.588-.856c-.23-.201-.532-.335-1.135-.603l-.92-.409c-.653-.29-.98-.435-1.312-.467a2 2 0 0 0-.953.143c-.308.13-.584.358-1.134.817-.547.455-.82.683-1.154.805a2 2 0 0 1-.888.115c-.353-.035-.623-.18-1.164-.469-1.682-.899-2.61-1.827-3.508-3.508-.29-.54-.434-.81-.469-1.164a2 2 0 0 1 .115-.888c.122-.334.35-.607.805-1.154.459-.55.688-.826.817-1.134.123-.29.17-.627.143-.953-.032-.331-.177-.658-.467-1.312Z";
     out property <string> plug: "M12 22v-5 M9 8V2 M15 8V2 M18 8v5a6 6 0 0 1-12 0V8z";
 }
 
@@ -156,14 +166,33 @@ export struct Strings {
     maximize: string,
     welcome: string,
     empty-room: string,
+    text-rooms: string,
+    voice-rooms: string,
+    topic: string,
+    search: string,
+    no-results: string,
+    nobody-here: string,
+    here-now: string,
+    room-chat: string,
+    join-call: string,
+    voice-audio: string,
+    devices: string,
+    input-device: string,
+    output-device: string,
+    mic-test: string,
+    mic-test-stop: string,
+    mic-test-hint: string,
+    test-sound: string,
 }
 
 export struct FoundBox { cafe: string, addr: string }
 export struct VoiceMember { name: string, tint: color, muted: bool, deafened: bool, speaking: bool, me: bool }
-export struct RoomRow { id: int, name: string, members: [VoiceMember], selected: bool, mine: bool }
+export struct RoomRow { id: int, name: string, members: [VoiceMember], selected: bool, mine: bool, unread: bool }
 // one chat line: `day` (when not empty) starts a new day above it
 export struct Msg { author: string, tint: color, text: string, time: string, head: bool, rtl: bool, remote: bool, me: bool, day: string }
-export struct PersonRow { name: string, tint: color, pc: string, room: string, me: bool, speaking: bool }
+export struct PersonRow { name: string, tint: color, pc: string, room: string, me: bool, speaking: bool, muted: bool, deafened: bool }
+// members under one title ("Lobby", "In the café")
+export struct PeopleGroup { title: string, people: [PersonRow] }
 
 // Everything the window shows and every button it has (one place, so the
 // Arabic mirror and the panes read the same state)
@@ -212,6 +241,23 @@ export global Cafe {
     in property <bool> mac;
     in property <bool> frameless;
     in property <bool> maximized;
+    // the call of the open room is shown instead of its chat
+    in property <bool> view-voice;
+    in property <int> selected-room;
+    // the room whose voice you are in, and whether it is the open one
+    in property <int> call-room;
+    in property <bool> here;
+    in property <[VoiceMember]> tiles;
+    in-out property <bool> call-chat;
+    in property <[PeopleGroup]> people-groups;
+    in-out property <string> search-text;
+    in-out property <int> settings-page;
+    in property <[string]> inputs;
+    in property <[string]> outputs;
+    in property <int> input-index;
+    in property <int> output-index;
+    in property <bool> mic-testing;
+    in property <float> mic-level;
 
     callback set-lang(int);
     callback set-guard(int);
@@ -236,6 +282,13 @@ export global Cafe {
     callback maximize-window();
     callback close-window();
     callback resize-window(int);
+    callback open-voice(int);
+    callback search(string);
+    callback set-input(int);
+    callback set-output(int);
+    callback mic-test();
+    callback test-sound();
+    callback settings-toggled(bool);
 }
 
 // ---------------------------------------------------------------- pieces
@@ -248,17 +301,20 @@ component Avatar inherits Rectangle {
     in property <bool> speaking;
     in property <bool> dot;
     in property <color> cut: Theme.panel;
+    in property <color> ring: Theme.mint;
+    in property <length> ring-gap: 1px;
     width: size;
     height: size;
     Rectangle {
-        x: -3px;
-        y: -3px;
-        width: root.size + 6px;
-        height: root.size + 6px;
+        x: -2px - root.ring-gap;
+        y: -2px - root.ring-gap;
+        width: root.size + 4px + 2 * root.ring-gap;
+        height: self.width;
         border-radius: self.width / 2;
-        border-width: root.speaking ? 2px : 0px;
-        border-color: Theme.mint;
-        animate border-width { duration: 90ms; }
+        border-width: 2px;
+        border-color: root.ring;
+        opacity: root.speaking ? 1 : 0;
+        animate opacity { duration: root.speaking ? 90ms : 300ms; }
     }
     Rectangle {
         border-radius: root.size / 2;
@@ -820,224 +876,337 @@ component SignScreen inherits AuthBox {
     }
 }
 
-// ---------------------------------------------------------------- rooms
+// ---------------------------------------------------------------- the café
+// Measures from the Zrzur web app (packages/client): rail 72, channel list
+// 260, members 260, headers 56, rows 34 (radius 6), member rows 44, the
+// floating account card (radius 12) and the call view's tiles (16:9,
+// radius 12). Rows place their parts with `mx`, which mirrors in Arabic.
 
-// One person in a room's voice, under the room
-component VoiceRow inherits Rectangle {
+// A room's text: `#`, name, the unread dot; the raspberry bar when open
+component TextRoomRow inherits Rectangle {
+    in property <RoomRow> room;
+    property <bool> on: room.selected && !Cafe.view-voice;
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: 34px;
+    border-radius: 6px;
+    background: on ? Theme.selected : ta.has-hover ? Theme.row-hover : transparent;
+    accessible-role: button;
+    accessible-label: room.name;
+    accessible-action-default => { Cafe.select-room(room.id); }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Cafe.select-room(root.room.id); } }
+    if on: Rectangle { x: root.mx(0px, 3px); y: (root.height - 16px) / 2; width: 3px; height: 16px; border-radius: 1.5px; background: Theme.accent; }
+    Icon { x: root.mx(8px, 20px); y: 7px; commands: Icons.hash; tint: root.on || ta.has-hover ? Theme.ink : Theme.sec; }
+    Text {
+        x: root.mx(36px, self.width);
+        width: root.width - 36px - 24px;
+        height: root.height;
+        text: root.room.name;
+        color: root.on || root.room.unread || ta.has-hover ? Theme.ink : Theme.sec;
+        font-size: 15px;
+        font-weight: root.on ? 600 : 500;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        overflow: elide;
+    }
+    if room.unread && !on: Rectangle { x: root.mx(root.width - 14px, 6.4px); y: (root.height - 6.4px) / 2; width: 6.4px; height: 6.4px; border-radius: 3.2px; background: Theme.heading; }
+}
+
+// Someone in a room's voice, under the room (indent 32, avatar 24)
+component VoicePerson inherits Rectangle {
     in property <VoiceMember> m;
-    height: 30px;
-    HorizontalLayout {
-        padding-left: Cafe.rtl ? 8px : 34px;
-        padding-right: Cafe.rtl ? 34px : 8px;
-        spacing: 8px;
-        if !Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 22px; tint: m.tint; speaking: m.speaking; }
-        if Cafe.rtl && m.deafened: Icon { y: (parent.height - self.height) / 2; width: 15px; height: 15px; commands: Icons.head-off; tint: Theme.coral; }
-        if Cafe.rtl && m.muted && !m.deafened: Icon { y: (parent.height - self.height) / 2; width: 15px; height: 15px; commands: Icons.mic-off; tint: Theme.coral; }
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: 34px;
+    border-radius: 10px;
+    background: ta.has-hover ? Theme.row-hover : transparent;
+    ta := TouchArea { }
+    Avatar { x: root.mx(36px, 24px); y: 5px; size: 24px; tint: root.m.tint; speaking: root.m.speaking; ring: Theme.accent; ring-gap: 1px; }
+    Text {
+        x: root.mx(68px, self.width);
+        width: root.width - 68px - 48px;
+        height: root.height;
+        text: root.m.name;
+        color: root.m.speaking ? Theme.ink : Theme.label;
+        font-size: 15px;
+        font-weight: root.m.me ? 600 : 400;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        overflow: elide;
+        animate color { duration: 90ms; }
+    }
+    if m.deafened: Icon { x: root.mx(root.width - 26px, 16px); y: 9px; width: 16px; height: 16px; commands: Icons.head-off; tint: Theme.coral; }
+    if m.muted && !m.deafened: Icon { x: root.mx(root.width - 26px, 16px); y: 9px; width: 16px; height: 16px; commands: Icons.mic-off; tint: Theme.coral; }
+}
+
+// A room's voice: the speaker (mint while you are in it), how many are in,
+// and the people under it. A click opens the call; a double-click joins.
+component VoiceRoomRow inherits VerticalLayout {
+    in property <RoomRow> room;
+    property <bool> on: room.selected && Cafe.view-voice;
+    spacing: 2px;
+    Rectangle {
+        function mx(x: length, w: length) -> length { return Cafe.rtl ? self.width - x - w : x; }
+        height: 34px;
+        border-radius: 6px;
+        background: root.on ? Theme.selected : ta.has-hover ? Theme.row-hover : transparent;
+        accessible-role: button;
+        accessible-label: root.room.name;
+        accessible-action-default => { Cafe.open-voice(root.room.id); }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Cafe.open-voice(root.room.id); }
+            double-clicked => { Cafe.join-voice(root.room.id); }
+        }
+        if root.on: Rectangle { x: parent.mx(0px, 3px); y: (parent.height - 16px) / 2; width: 3px; height: 16px; border-radius: 1.5px; background: Theme.accent; }
+        Icon { x: parent.mx(8px, 20px); y: 7px; commands: Icons.speaker; tint: root.room.mine ? Theme.mint : root.on || ta.has-hover ? Theme.ink : Theme.sec; }
         Text {
-            text: m.name;
-            color: m.speaking ? Theme.ink : Theme.sec;
-            font-size: 13.5px;
-            font-weight: m.me ? 600 : 500;
+            x: parent.mx(36px, self.width);
+            width: parent.width - 36px - 40px;
+            height: parent.height;
+            text: root.room.name;
+            color: root.on || ta.has-hover ? Theme.ink : Theme.sec;
+            font-size: 15px;
+            font-weight: root.on ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: Cafe.start;
             overflow: elide;
-            horizontal-stretch: 1;
         }
-        if !Cafe.rtl && m.deafened: Icon { y: (parent.height - self.height) / 2; width: 15px; height: 15px; commands: Icons.head-off; tint: Theme.coral; }
-        if !Cafe.rtl && m.muted && !m.deafened: Icon { y: (parent.height - self.height) / 2; width: 15px; height: 15px; commands: Icons.mic-off; tint: Theme.coral; }
-        if Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 22px; tint: m.tint; speaking: m.speaking; }
+        // how many are in (Zrzur's occupancy pill)
+        if root.room.members.length > 0: Rectangle {
+            x: parent.mx(parent.width - 8px - self.width, self.width);
+            y: 8px;
+            width: oc.preferred-width + 10px;
+            height: 18px;
+            border-radius: 6px;
+            background: #23253A;
+            border-width: 1px;
+            border-color: Theme.subtle;
+            oc := Text { text: root.room.members.length < 10 ? "0" + root.room.members.length : root.room.members.length; color: Theme.sec; font-size: 11px; font-weight: 600; }
+        }
+    }
+    for m in room.members: VoicePerson { m: m; }
+}
+
+// A category's title: 12/600, not capitals; folds its rows away
+component Category inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> open: true;
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: 28px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.open = !root.open; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open = !root.open; } }
+    Icon {
+        x: root.mx(8px, 12px);
+        y: 10px;
+        width: 12px;
+        height: 12px;
+        commands: root.open ? Icons.chevron-down : (Cafe.rtl ? Icons.chevron-start : Icons.chevron-end);
+        tint: ta.has-hover ? Theme.ink : Theme.label;
+        stroke-width: 2.4px;
+    }
+    Text {
+        x: root.mx(24px, self.width);
+        y: 4px;
+        width: root.width - 32px;
+        height: 22px;
+        text: root.text;
+        color: ta.has-hover ? Theme.ink : Theme.label;
+        font-size: 12px;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
     }
 }
 
-// A room: its chat opens on a click; its voice on Join (or a double-click)
-component RoomItem inherits VerticalLayout {
-    in property <RoomRow> room;
-    spacing: 2px;
+// The far rail: the café is the one server, with Zrzur's selected pill
+component Rail inherits Rectangle {
+    width: 72px;
+    background: Theme.frame;
     Rectangle {
-        height: 36px;
-        border-radius: 8px;
-        background: room.selected ? Theme.selected : ta.has-hover ? Theme.row-hover : transparent;
-        accessible-role: list-item;
-        accessible-label: room.name;
-        accessible-action-default => { Cafe.select-room(room.id); }
-        // the chosen room's raspberry edge (as the Zrzur app's channel list)
-        if room.selected: Rectangle {
-            x: Cafe.rtl ? parent.width - 2px : -2px;
-            y: (parent.height - self.height) / 2;
-            width: 4px;
-            height: 20px;
-            border-radius: 2px;
-            background: Theme.accent;
+        x: 12px;
+        y: 12px;
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: @linear-gradient(135deg, #E0195F 0%, #9A1150 100%);
+        accessible-role: button;
+        accessible-label: Cafe.cafe;
+        Icon { width: 26px; height: 26px; commands: Icons.cafe; tint: white; stroke-width: 1.9px; }
+    }
+    Rectangle { x: Cafe.rtl ? parent.width - 3px : 0px; y: 20px; width: 3px; height: 32px; border-radius: 2px; background: Theme.accent; }
+    Rectangle { x: 24px; y: 72px; width: 24px; height: 1px; background: Theme.border-strong; }
+}
+
+// The café's banner at the top of the channel list (Zrzur's server banner)
+component CafeBanner inherits Rectangle {
+    height: 140px;
+    clip: true;
+    background: @linear-gradient(160deg, #2A0F22 0%, #15101C 55%, #11121C 100%);
+    // faint controller faces, as on Zrzur's banner
+    for k in 12: Logo {
+        x: Math.mod(k, 4) * 72px - 18px + (Math.mod(floor(k / 4), 2) == 1 ? 36px : 0px);
+        y: floor(k / 4) * 46px - 8px;
+        width: 34px;
+        height: 34px;
+        fill: #E0195F1A;
+    }
+    Logo { y: 18px; width: 76px; height: 76px; fill: #F0F1F8; }
+    Rectangle { y: parent.height - 56px; height: 56px; background: @linear-gradient(180deg, #11121C00 0%, #11121CB3 60%, #11121C 100%); }
+    HorizontalLayout {
+        y: parent.height - 38px;
+        height: 30px;
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 8px;
+        if Cafe.rtl: Chip { y: 3px; text: Cafe.s.zero-net; }
+        Text { text: Cafe.cafe; color: white; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-alignment: Cafe.start; overflow: elide; horizontal-stretch: 1; }
+        if !Cafe.rtl: Chip { y: 3px; text: Cafe.s.zero-net; }
+    }
+}
+
+component ChannelList inherits Rectangle {
+    width: 260px;
+    background: Theme.panel;
+    border-top-left-radius: Cafe.rtl ? 0px : 10px;
+    border-top-right-radius: Cafe.rtl ? 10px : 0px;
+    clip: true;
+    property <bool> text-open: true;
+    property <bool> voice-open: true;
+    VerticalLayout {
+        CafeBanner { }
+        if Cafe.reconnecting: Rectangle {
+            height: 32px;
+            background: Theme.apricot-soft;
+            Text { x: 16px; width: parent.width - 32px; text: Cafe.s.reconnecting; color: Theme.apricot; font-size: 12.5px; font-weight: 600; horizontal-alignment: Cafe.start; }
         }
-        ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { Cafe.select-room(root.room.id); }
-            double-clicked => { if !root.room.mine { Cafe.join-voice(root.room.id); } }
-        }
-        HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 6px;
-            spacing: 8px;
-            if Cafe.rtl && !room.mine && (ta.has-hover || room.selected): join-l := Rectangle {
-                y: (parent.height - self.height) / 2;
-                height: 26px;
-                width: jl.preferred-width + 20px;
-                border-radius: 8px;
-                background: jla.has-hover ? Theme.accent-hover : Theme.accent;
-                accessible-role: button;
-                accessible-label: Cafe.s.join;
-                accessible-action-default => { Cafe.join-voice(root.room.id); }
-                jla := TouchArea { mouse-cursor: pointer; clicked => { Cafe.join-voice(root.room.id); } }
-                jl := Text { text: Cafe.s.join; color: white; font-size: 12px; font-weight: 600; }
-            }
-            if !Cafe.rtl: Icon { y: (parent.height - self.height) / 2; commands: Icons.speaker; tint: room.mine ? Theme.mint : room.selected ? Theme.ink : Theme.label; }
-            Text {
-                text: room.name;
-                color: room.selected || room.mine ? Theme.ink : Theme.sec;
-                font-size: 15px;
-                font-weight: room.selected ? 600 : 500;
-                vertical-alignment: center;
-                horizontal-alignment: Cafe.start;
-                overflow: elide;
-                horizontal-stretch: 1;
-            }
-            if Cafe.rtl: Icon { y: (parent.height - self.height) / 2; commands: Icons.speaker; tint: room.mine ? Theme.mint : room.selected ? Theme.ink : Theme.label; }
-            if !Cafe.rtl && !room.mine && (ta.has-hover || room.selected): Rectangle {
-                y: (parent.height - self.height) / 2;
-                height: 26px;
-                width: jr.preferred-width + 20px;
-                border-radius: 8px;
-                background: jra.has-hover ? Theme.accent-hover : Theme.accent;
-                accessible-role: button;
-                accessible-label: Cafe.s.join;
-                accessible-action-default => { Cafe.join-voice(root.room.id); }
-                jra := TouchArea { mouse-cursor: pointer; clicked => { Cafe.join-voice(root.room.id); } }
-                jr := Text { text: Cafe.s.join; color: white; font-size: 12px; font-weight: 600; }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                alignment: start;
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 8px;
+                // room for the account card at the bottom
+                padding-bottom: Cafe.in-voice ? 150px : 84px;
+                spacing: 2px;
+                Category { text: Cafe.s.text-rooms; open <=> root.text-open; }
+                if root.text-open: VerticalLayout {
+                    spacing: 2px;
+                    for r in Cafe.rooms: TextRoomRow { room: r; }
+                }
+                Rectangle { height: 10px; }
+                Category { text: Cafe.s.voice-rooms; open <=> root.voice-open; }
+                if root.voice-open: VerticalLayout {
+                    spacing: 2px;
+                    for r in Cafe.rooms: VoiceRoomRow { room: r; }
+                }
             }
         }
     }
-    for m in room.members: VoiceRow { m: m; }
+    // the edges Zrzur draws around the channel list
+    Rectangle { x: Cafe.rtl ? 0px : parent.width - 1px; width: 1px; background: Theme.subtle; }
 }
 
-component Sidebar inherits Rectangle {
-    width: 264px;
-    background: Theme.panel;
-    VerticalLayout {
-        // the café's name, as the server's name heads the channel list
+// Zrzur's signal bars: three, mint
+component SignalBars inherits Rectangle {
+    in property <color> tone: Theme.mint;
+    width: 16px;
+    height: 16px;
+    for k in 3: Rectangle {
+        x: 1px + k * 5.5px;
+        y: root.height * (1 - (0.4 + k * 0.3)) ;
+        width: 3.4px;
+        height: root.height * (0.4 + k * 0.3);
+        border-radius: 1.5px;
+        background: root.tone;
+    }
+}
+
+// The floating account card at the bottom: the voice panel on top while in
+// a call, then you with your microphone, headset and settings
+component AccountCard inherits Rectangle {
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: Cafe.in-voice ? 118px : 56px;
+    border-radius: 12px;
+    background: @linear-gradient(180deg, #161826 0%, #161826 100%);
+    border-width: 1px;
+    border-color: Theme.dock-border;
+    clip: true;
+    if Cafe.in-voice: Rectangle {
+        y: 0px;
+        height: 62px;
+        // "Voice connected", where, and hang up
+        lc := TouchArea {
+            x: root.mx(6px, self.width);
+            width: root.width - 56px;
+            height: 52px;
+            y: 6px;
+            mouse-cursor: pointer;
+            clicked => { Cafe.open-voice(Cafe.call-room); }
+        }
         Rectangle {
-            height: 56px;
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 10px;
-                if !Cafe.rtl: Logo { y: (parent.height - self.height) / 2; width: 22px; height: 22px; }
-                Text { text: Cafe.cafe; color: Theme.heading; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-alignment: Cafe.start; overflow: elide; horizontal-stretch: 1; }
-                if Cafe.rtl: Logo { y: (parent.height - self.height) / 2; width: 22px; height: 22px; }
-            }
-            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.divider; }
+            x: root.mx(6px, self.width);
+            y: 6px;
+            width: root.width - 56px;
+            height: 50px;
+            border-radius: 6px;
+            background: lc.has-hover ? Theme.row-hover : transparent;
         }
-        if Cafe.reconnecting: Rectangle {
-            height: 34px;
-            background: Theme.apricot-soft;
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 8px;
-                Text { text: Cafe.s.reconnecting; color: Theme.apricot; font-size: 12.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: Cafe.start; horizontal-stretch: 1; overflow: elide; }
-            }
+        SignalBars { x: root.mx(14px, 16px); y: 13px; tone: Cafe.reconnecting ? Theme.apricot : Theme.mint; }
+        Text {
+            x: root.mx(36px, self.width);
+            y: 11px;
+            width: root.width - 100px;
+            text: Cafe.s.voice-connected;
+            color: Cafe.reconnecting ? Theme.apricot : Theme.mint;
+            font-size: 13px;
+            font-weight: 700;
+            horizontal-alignment: Cafe.start;
         }
-        // the category's label
-        HorizontalLayout {
-            height: 40px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 12px;
-            spacing: 4px;
-            if Cafe.rtl: Rectangle { horizontal-stretch: 1; }
-            Text { text: Cafe.s.rooms; color: Theme.label; font-size: 12.5px; font-weight: 600; vertical-alignment: center; }
-            Icon { y: (parent.height - self.height) / 2; width: 13px; height: 13px; commands: Icons.chevron-down; tint: Theme.label; }
-            if !Cafe.rtl: Rectangle { horizontal-stretch: 1; }
+        Text {
+            x: root.mx(14px, self.width);
+            y: 33px;
+            width: root.width - 76px;
+            text: Cafe.voice-room + " / " + Cafe.cafe;
+            color: Theme.label;
+            font-size: 11.5px;
+            horizontal-alignment: Cafe.start;
+            overflow: elide;
         }
-        // the room list takes all the free height, so the user panel sits
-        // at the bottom as in the Zrzur app
-        Rectangle {
-            vertical-stretch: 1;
-            min-height: 0px;
-            Flickable {
-                width: parent.width;
-                height: parent.height;
-                content-height: max(self.height, rl.preferred-height);
-                rl := VerticalLayout {
-                    alignment: start;
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    padding-bottom: 8px;
-                    spacing: 2px;
-                    for r in Cafe.rooms: RoomItem { room: r; }
-                }
-            }
+        IconButton { x: root.mx(root.width - 40px, 32px); y: 15px; icon: Icons.hang; danger: true; tip: Cafe.s.leave; clicked => { Cafe.leave-voice(); } }
+        Rectangle { y: parent.height - 1px; x: 0; height: 1px; background: Theme.subtle; }
+    }
+    // you
+    Rectangle {
+        y: Cafe.in-voice ? 62px : 0px;
+        height: 56px;
+        Avatar { x: root.mx(10px, 36px); y: 10px; size: 36px; tint: Cafe.me-tint; dot: true; cut: Theme.dock; speaking: Cafe.me-speaking; }
+        Text {
+            x: root.mx(54px, self.width);
+            y: 10px;
+            width: root.width - 54px - 112px;
+            text: Cafe.me-name;
+            color: Theme.ink;
+            font-size: 14px;
+            font-weight: 600;
+            horizontal-alignment: Cafe.start;
+            overflow: elide;
         }
-        // in a room's voice: where, and leave (the Zrzur app's voice panel)
-        if Cafe.in-voice: Rectangle {
-            height: 60px;
-            Rectangle { y: 0; height: 1px; background: Theme.divider; }
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 10px;
-                spacing: 8px;
-                if Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; size: 36px; icon: Icons.hang; danger: true; tip: Cafe.s.leave; clicked => { Cafe.leave-voice(); } }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    spacing: 2px;
-                    HorizontalLayout {
-                        spacing: 6px;
-                        if Cafe.rtl: Rectangle { horizontal-stretch: 1; }
-                        if !Cafe.rtl: Icon { y: (parent.height - self.height) / 2; width: 16px; height: 16px; commands: Icons.wave; tint: Theme.mint; stroke-width: 2.2px; }
-                        Text { text: Cafe.s.voice-connected; color: Theme.mint; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
-                        if Cafe.rtl: Icon { y: (parent.height - self.height) / 2; width: 16px; height: 16px; commands: Icons.wave; tint: Theme.mint; stroke-width: 2.2px; }
-                        if !Cafe.rtl: Rectangle { horizontal-stretch: 1; }
-                    }
-                    Text { text: Cafe.voice-room; color: Theme.sec; font-size: 12.5px; overflow: elide; horizontal-alignment: Cafe.start; }
-                }
-                if !Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; size: 36px; icon: Icons.hang; danger: true; tip: Cafe.s.leave; clicked => { Cafe.leave-voice(); } }
-            }
+        Text {
+            x: root.mx(54px, self.width);
+            y: 29px;
+            width: root.width - 54px - 112px;
+            text: Cafe.me-pc;
+            color: Theme.sec;
+            font-size: 12px;
+            horizontal-alignment: Cafe.start;
+            overflow: elide;
         }
-        // you (the Zrzur app's user panel)
-        Rectangle {
-            height: 68px;
-            Rectangle {
-                x: 8px;
-                y: 4px;
-                width: parent.width - 16px;
-                height: parent.height - 12px;
-                border-radius: 12px;
-                background: Theme.dock;
-                border-width: 1px;
-                border-color: Theme.hair-box;
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 6px;
-                    spacing: 4px;
-                    if Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Icons.gear; tip: Cafe.s.settings; clicked => { Cafe.settings-open = true; } }
-                    if Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Cafe.deafened ? Icons.head-off : Icons.head; on: Cafe.deafened; tip: Cafe.s.deafen; clicked => { Cafe.toggle-deafen(); } }
-                    if Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Cafe.muted ? Icons.mic-off : Icons.mic; on: Cafe.muted; tip: Cafe.s.mute; clicked => { Cafe.toggle-mute(); } }
-                    if !Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 36px; tint: Cafe.me-tint; dot: true; cut: Theme.dock; speaking: Cafe.me-speaking; }
-                    Rectangle { width: 4px; }
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        Text { text: Cafe.me-name; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; horizontal-alignment: Cafe.start; }
-                        Text { text: Cafe.me-pc; color: Theme.label; font-size: 12px; overflow: elide; horizontal-alignment: Cafe.start; }
-                    }
-                    Rectangle { width: 4px; }
-                    if Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 36px; tint: Cafe.me-tint; dot: true; cut: Theme.dock; speaking: Cafe.me-speaking; }
-                    if !Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Cafe.muted ? Icons.mic-off : Icons.mic; on: Cafe.muted; tip: Cafe.s.mute; clicked => { Cafe.toggle-mute(); } }
-                    if !Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Cafe.deafened ? Icons.head-off : Icons.head; on: Cafe.deafened; tip: Cafe.s.deafen; clicked => { Cafe.toggle-deafen(); } }
-                    if !Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Icons.gear; tip: Cafe.s.settings; clicked => { Cafe.settings-open = true; } }
-                }
-            }
-        }
+        IconButton { x: root.mx(root.width - 108px, 32px); y: 12px; icon: Cafe.muted ? Icons.mic-off : Icons.mic; on: Cafe.muted; tip: Cafe.s.mute; clicked => { Cafe.toggle-mute(); } }
+        IconButton { x: root.mx(root.width - 74px, 32px); y: 12px; icon: Cafe.deafened ? Icons.head-off : Icons.head; on: Cafe.deafened; tip: Cafe.s.deafen; clicked => { Cafe.toggle-deafen(); } }
+        IconButton { x: root.mx(root.width - 40px, 32px); y: 12px; icon: Icons.gear; tip: Cafe.s.settings; clicked => { Cafe.settings-open = true; } }
     }
 }
 
@@ -1046,64 +1215,282 @@ component Sidebar inherits Rectangle {
 component DayLine inherits Rectangle {
     in property <string> text;
     height: 40px;
-    property <length> gap: dt.preferred-width + 24px;
-    Rectangle { x: 16px; y: 22px; width: (parent.width - root.gap) / 2 - 16px; height: 1px; background: Theme.divider; }
-    Rectangle { x: (parent.width + root.gap) / 2; y: 22px; width: (parent.width - root.gap) / 2 - 16px; height: 1px; background: Theme.divider; }
-    dt := Text { x: (parent.width - self.width) / 2; y: 14px; height: 16px; text: root.text; color: Theme.label; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+    property <length> gap: dt.preferred-width + 16px;
+    Rectangle { x: 16px; y: 24px; width: (parent.width - root.gap) / 2 - 16px; height: 1px; background: Theme.border-strong; }
+    Rectangle { x: (parent.width + root.gap) / 2; y: 24px; width: (parent.width - root.gap) / 2 - 16px; height: 1px; background: Theme.border-strong; }
+    dt := Text { x: (parent.width - self.width) / 2; y: 16px; height: 16px; text: root.text; color: Theme.label; font-size: 12px; font-weight: 600; vertical-alignment: center; }
 }
 
 // A small badge after a name: the message came from the Zrzur server
 component ZrzurTag inherits Rectangle {
-    y: 1px;
-    height: 20px;
-    width: zt.preferred-width + 30px;
+    height: 18px;
+    width: zt.preferred-width + 28px;
     border-radius: 6px;
     background: Theme.box;
     border-width: 1px;
     border-color: Theme.hair-box;
-    Logo { x: 7px; width: 13px; height: 13px; }
-    zt := Text { x: 24px; text: "Zrzur"; color: Theme.ink; font-size: 11px; font-weight: 600; }
+    Logo { x: 6px; width: 12px; height: 12px; }
+    zt := Text { x: 22px; text: "Zrzur"; color: Theme.ink; font-size: 11px; font-weight: 600; }
 }
 
+// One message as the Zrzur app draws it: 36 px picture in a 60 px column,
+// name 14/500 and time 12; follow-ups show their time on hover
 component MessageView inherits VerticalLayout {
     in property <Msg> msg;
     if msg.day != "": DayLine { text: msg.day; }
     Rectangle {
+        function mx(x: length, w: length) -> length { return Cafe.rtl ? self.width - x - w : x; }
+        height: body.preferred-height + (msg.head ? 18px : 2px);
         background: ta.has-hover ? Theme.msg-hover : transparent;
         ta := TouchArea { }
-        HorizontalLayout {
-            padding-top: msg.head ? 14px : 2px;
-            padding-bottom: 2px;
-            padding-left: 16px;
-            padding-right: 16px;
-            spacing: 14px;
-            if !Cafe.rtl: Rectangle {
-                width: 40px;
-                if msg.head: Avatar { y: 2px; size: 40px; tint: msg.tint; }
+        if msg.head: Avatar { x: parent.mx(12px, 36px); y: 16px; size: 36px; tint: root.msg.tint; }
+        if !msg.head && ta.has-hover: Text {
+            x: parent.mx(0px, 60px);
+            width: 60px;
+            y: 1px;
+            height: 24px;
+            text: root.msg.time;
+            color: Theme.label;
+            font-size: 11px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        body := VerticalLayout {
+            x: parent.mx(60px, self.width);
+            y: root.msg.head ? 16px : 1px;
+            width: parent.width - 60px - 16px;
+            spacing: 2px;
+            if msg.head: HorizontalLayout {
+                height: 20px;
+                spacing: 6px;
+                alignment: Cafe.rtl ? end : start;
+                if Cafe.rtl: Text { text: root.msg.time; color: Theme.label; font-size: 12px; vertical-alignment: center; }
+                if Cafe.rtl && root.msg.remote: ZrzurTag { y: 1px; }
+                Text { text: root.msg.author; color: root.msg.tint; font-size: 14px; font-weight: 500; vertical-alignment: center; }
+                if !Cafe.rtl && root.msg.remote: ZrzurTag { y: 1px; }
+                if !Cafe.rtl: Text { text: root.msg.time; color: Theme.label; font-size: 12px; vertical-alignment: center; }
             }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 2px;
-                if msg.head: HorizontalLayout {
-                    spacing: 8px;
-                    alignment: Cafe.rtl ? end : start;
-                    if Cafe.rtl: Text { text: msg.time; color: Theme.label; font-size: 12px; vertical-alignment: center; }
-                    if Cafe.rtl && msg.remote: ZrzurTag { }
-                    Text { text: msg.author; color: msg.me ? Theme.accent-text : Theme.heading; font-size: 15px; font-weight: 600; vertical-alignment: center; }
-                    if !Cafe.rtl && msg.remote: ZrzurTag { }
-                    if !Cafe.rtl: Text { text: msg.time; color: Theme.label; font-size: 12px; vertical-alignment: center; }
-                }
-                Text {
-                    text: msg.text;
-                    color: Theme.ink;
-                    font-size: 15px;
-                    wrap: word-wrap;
-                    horizontal-alignment: msg.rtl ? right : left;
-                }
+            Text {
+                text: root.msg.text;
+                color: Theme.ink;
+                font-size: 16px;
+                wrap: word-wrap;
+                horizontal-alignment: Cafe.start;
             }
-            if Cafe.rtl: Rectangle {
+        }
+    }
+}
+
+// The search box in the header: 200 wide, 300 while typing
+component SearchBox inherits Rectangle {
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: 32px;
+    width: si.has-focus || Cafe.search-text != "" ? 260px : 200px;
+    animate width { duration: 120ms; }
+    border-radius: 10px;
+    background: Theme.dock;
+    border-width: 1px;
+    border-color: si.has-focus ? Theme.accent : Theme.dock-border;
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { si.focus(); } }
+    Icon { x: root.mx(10px, 16px); y: 8px; width: 16px; height: 16px; commands: Icons.search; tint: Theme.label; }
+    if Cafe.search-text == "": Text {
+        x: root.mx(32px, self.width);
+        width: root.width - 44px;
+        height: root.height;
+        text: Cafe.s.search;
+        color: Theme.label;
+        font-size: 13px;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+    }
+    si := TextInput {
+        x: root.mx(32px, self.width);
+        width: root.width - (Cafe.search-text != "" ? 64px : 44px);
+        height: root.height;
+        text <=> Cafe.search-text;
+        color: Theme.ink;
+        font-size: 13px;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        single-line: true;
+        selection-background-color: Theme.selection;
+        edited => { Cafe.search(self.text); }
+    }
+    if Cafe.search-text != "": IconButton {
+        x: root.mx(root.width - 30px, 26px);
+        y: 3px;
+        size: 26px;
+        glyph: 14px;
+        icon: Icons.close;
+        tip: Cafe.s.close;
+        clicked => { Cafe.search-text = ""; Cafe.search(""); }
+    }
+}
+
+// The channel header: glyph, name, a line, the topic; tools at the end
+component ChannelHeader inherits Rectangle {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> topic;
+    in property <bool> call;
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: 56px;
+    Icon { x: root.mx(20px, 22px); y: 17px; width: 22px; height: 22px; commands: root.glyph; tint: root.call ? Theme.mint : Theme.label; }
+    tt := Text {
+        x: root.mx(50px, self.width);
+        width: min(self.preferred-width, root.width * 0.35);
+        height: root.height;
+        text: root.title;
+        color: Theme.heading;
+        font-size: 16px;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Rectangle { x: root.mx(50px + tt.width + 12px, 1px); y: 18px; width: 1px; height: 20px; background: Theme.border-strong; }
+    Text {
+        x: root.mx(50px + tt.width + 25px, self.width);
+        width: max(0px, root.width - 50px - tt.width - 25px - tools.preferred-width - 32px);
+        height: root.height;
+        text: root.topic;
+        color: Theme.label;
+        font-size: 14px;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        overflow: elide;
+    }
+    tools := HorizontalLayout {
+        x: root.mx(root.width - 16px - self.width, self.width);
+        y: 12px;
+        height: 32px;
+        width: self.preferred-width;
+        spacing: 6px;
+        @children
+    }
+    if !call: Rectangle { y: root.height - 1px; height: 1px; background: Theme.subtle; }
+}
+
+component Announcement inherits Rectangle {
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: an.preferred-height + 30px;
+    Rectangle {
+        x: 16px;
+        y: 10px;
+        width: parent.width - 32px;
+        height: parent.height - 12px;
+        border-radius: 12px;
+        background: Theme.accent-wash;
+        border-width: 1px;
+        border-color: #E0195F59;
+    }
+    Icon { x: root.mx(30px, 20px); y: (root.height - 20px) / 2 + 4px; commands: Icons.megaphone; tint: Theme.accent-text; }
+    an := Text {
+        x: root.mx(60px, self.width);
+        y: 19px;
+        width: root.width - 60px - 64px;
+        text: Cafe.announcement;
+        color: Theme.ink;
+        font-size: 14.5px;
+        font-weight: 600;
+        wrap: word-wrap;
+        horizontal-alignment: Cafe.start;
+    }
+    IconButton { x: root.mx(root.width - 58px, 28px); y: (root.height - 28px) / 2 + 4px; size: 28px; glyph: 16px; icon: Icons.close; tip: Cafe.s.close; clicked => { Cafe.dismiss-announcement(); } }
+}
+
+// The messages and the composer of the open room (the chat, or the call's
+// side chat when `side`)
+component ChatBody inherits VerticalLayout {
+    in property <bool> side;
+    if Cafe.announcement != "" && !side: Announcement { }
+    Flickable {
+        vertical-stretch: 1;
+        content-height: max(self.height, ml.preferred-height);
+        // new messages: stay at the end
+        changed content-height => { self.content-y = min(0px, self.height - self.content-height); }
+        ml := VerticalLayout {
+            width: parent.width;
+            alignment: end;
+            padding-bottom: 16px;
+            // the start of the room
+            if Cafe.search-text == "": VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 16px;
+                spacing: 6px;
+                Rectangle {
+                    height: 64px;
+                    Rectangle {
+                        x: Cafe.rtl ? parent.width - self.width : 0;
+                        width: 64px;
+                        height: 64px;
+                        border-radius: 32px;
+                        background: Theme.box;
+                        Icon { width: 32px; height: 32px; commands: Icons.hash; tint: Theme.accent-text; }
+                    }
+                }
+                Text { text: Cafe.chat-title; color: Theme.heading; font-size: root.side ? 18px : 26px; font-weight: 700; horizontal-alignment: Cafe.start; }
+                Text { text: Cafe.messages.length == 0 ? Cafe.s.empty-chat : Cafe.s.empty-room; color: Theme.sec; font-size: 14px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+            }
+            if Cafe.search-text != "" && Cafe.messages.length == 0: Text {
+                text: Cafe.s.no-results;
+                color: Theme.label;
+                font-size: 14px;
+                horizontal-alignment: center;
+            }
+            for m in Cafe.messages: MessageView { msg: m; }
+        }
+    }
+    // Zrzur's composer: margin 16, at least 56 tall, radius 12, the dock colour
+    Rectangle {
+        height: 72px;
+        dock := Rectangle {
+            function mx(x: length, w: length) -> length { return Cafe.rtl ? self.width - x - w : x; }
+            x: 16px;
+            y: 0px;
+            width: parent.width - 32px;
+            height: 56px;
+            border-radius: 12px;
+            background: Theme.dock;
+            border-width: 1px;
+            border-color: ci.has-focus ? Theme.accent : Theme.dock-border;
+            TouchArea { mouse-cursor: MouseCursor.text; clicked => { ci.focus(); } }
+            if ci.text == "": Text {
+                x: dock.mx(18px, self.width);
+                width: dock.width - 18px - 64px;
+                height: dock.height;
+                text: Cafe.s.write + " · " + Cafe.chat-title;
+                color: Theme.label;
+                font-size: 15px;
+                vertical-alignment: center;
+                horizontal-alignment: Cafe.start;
+                overflow: elide;
+            }
+            ci := TextInput {
+                x: dock.mx(18px, self.width);
+                width: dock.width - 18px - 64px;
+                height: dock.height;
+                color: Theme.ink;
+                font-size: 15px;
+                vertical-alignment: center;
+                horizontal-alignment: Cafe.start;
+                single-line: true;
+                selection-background-color: Theme.selection;
+                accepted => { if self.text != "" { Cafe.send(self.text); self.text = ""; } }
+            }
+            // send: raspberry, faint until there is something to send
+            Rectangle {
+                x: dock.mx(dock.width - 48px, 40px);
+                y: 8px;
                 width: 40px;
-                if msg.head: Avatar { y: 2px; size: 40px; tint: msg.tint; }
+                height: 40px;
+                border-radius: 10px;
+                background: sa.pressed ? Theme.accent-pressed : sa.has-hover && ci.text != "" ? Theme.accent-hover : Theme.accent;
+                opacity: ci.text != "" ? 1 : 0.4;
+                accessible-role: button;
+                accessible-label: Cafe.s.write;
+                sa := TouchArea { mouse-cursor: ci.text != "" ? pointer : default; clicked => { if ci.text != "" { Cafe.send(ci.text); ci.text = ""; } } }
+                Icon { width: 20px; height: 20px; commands: Icons.send; tint: white; }
             }
         }
     }
@@ -1112,195 +1499,299 @@ component MessageView inherits VerticalLayout {
 component ChatPane inherits Rectangle {
     background: Theme.panel;
     VerticalLayout {
-        // the room's name and its tools
-        Rectangle {
-            height: 56px;
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 12px;
-                spacing: 10px;
-                if Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Icons.users; active: Cafe.show-people; tip: Cafe.s.people; clicked => { Cafe.show-people = !Cafe.show-people; } }
-                if Cafe.rtl: Chip { y: (parent.height - self.height) / 2; text: Cafe.s.zero-net; }
-                if !Cafe.rtl: Icon { y: (parent.height - self.height) / 2; width: 22px; height: 22px; commands: Icons.speaker; tint: Theme.label; }
-                Text { text: Cafe.chat-title; color: Theme.heading; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-alignment: Cafe.start; overflow: elide; horizontal-stretch: 1; }
-                if Cafe.rtl: Icon { y: (parent.height - self.height) / 2; width: 22px; height: 22px; commands: Icons.speaker; tint: Theme.label; }
-                if !Cafe.rtl: Chip { y: (parent.height - self.height) / 2; text: Cafe.s.zero-net; }
-                if !Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; icon: Icons.users; active: Cafe.show-people; tip: Cafe.s.people; clicked => { Cafe.show-people = !Cafe.show-people; } }
-            }
-            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.divider; }
+        ChannelHeader {
+            glyph: Icons.hash;
+            title: Cafe.chat-title;
+            topic: Cafe.s.topic;
+            SearchBox { }
+            IconButton { icon: Icons.users; active: Cafe.show-people; tip: Cafe.s.people; clicked => { Cafe.show-people = !Cafe.show-people; } }
         }
-        // the owner's announcement
-        if Cafe.announcement != "": Rectangle {
-            height: an.preferred-height + 24px;
-            Rectangle {
-                x: 12px;
-                y: 8px;
-                width: parent.width - 24px;
-                height: parent.height - 8px;
-                border-radius: 12px;
-                background: Theme.accent-wash;
-                border-width: 1px;
-                border-color: #E0195F59;
-                HorizontalLayout {
-                    padding-left: 14px;
-                    padding-right: 8px;
-                    spacing: 10px;
-                    if Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; size: 28px; glyph: 16px; icon: Icons.close; tip: Cafe.s.close; clicked => { Cafe.dismiss-announcement(); } }
-                    if !Cafe.rtl: Icon { y: (parent.height - self.height) / 2; commands: Icons.megaphone; tint: Theme.accent-text; }
-                    an := Text { text: Cafe.announcement; color: Theme.ink; font-size: 14.5px; font-weight: 600; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
-                    if Cafe.rtl: Icon { y: (parent.height - self.height) / 2; commands: Icons.megaphone; tint: Theme.accent-text; }
-                    if !Cafe.rtl: IconButton { y: (parent.height - self.height) / 2; size: 28px; glyph: 16px; icon: Icons.close; tip: Cafe.s.close; clicked => { Cafe.dismiss-announcement(); } }
-                }
-            }
+        ChatBody { vertical-stretch: 1; }
+    }
+}
+
+// ---------------------------------------------------------------- the call
+
+// One person in the call: 16:9, radius 12; a mint ring while speaking; the
+// name in a dark pill at the bottom start with their mic and headset state
+component Tile inherits Rectangle {
+    in property <VoiceMember> m;
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    border-radius: 12px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.border-strong : Theme.subtle;
+    ta := TouchArea { }
+    Avatar { size: max(48px, min(root.height * 0.32, 112px)); tint: root.m.tint; }
+    // speaking: 2 px mint inside, a soft mint glow outside
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: 15px;
+        border-width: 3px;
+        border-color: #55DCC840;
+        opacity: root.m.speaking ? 1 : 0;
+        animate opacity { duration: root.m.speaking ? 90ms : 300ms; }
+    }
+    Rectangle {
+        border-radius: 12px;
+        border-width: 2px;
+        border-color: Theme.mint;
+        opacity: root.m.speaking ? 1 : 0;
+        animate opacity { duration: root.m.speaking ? 90ms : 300ms; }
+    }
+    Rectangle {
+        x: root.mx(10px, self.width);
+        y: root.height - 10px - self.height;
+        height: 26px;
+        width: pr.preferred-width + 20px;
+        border-radius: 10px;
+        background: #000000A6;
+        pr := HorizontalLayout {
+            x: 10px;
+            spacing: 6px;
+            if Cafe.rtl && root.m.deafened: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.head-off; tint: Theme.coral; }
+            if Cafe.rtl && root.m.muted: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.mic-off; tint: Theme.coral; }
+            Text { text: root.m.name; color: white; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            if !Cafe.rtl && root.m.muted: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.mic-off; tint: Theme.coral; }
+            if !Cafe.rtl && root.m.deafened: Icon { y: 5px; width: 16px; height: 16px; commands: Icons.head-off; tint: Theme.coral; }
         }
-        Flickable {
+    }
+}
+
+// A call button under the tiles: 48 square, radius 14; off: coral on red
+// wash; leave: 64 wide, red
+component CallButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> off;
+    in property <bool> leave;
+    in property <string> tip;
+    callback clicked;
+    width: leave ? 64px : 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: leave ? (ta.has-hover ? Theme.danger-hover : Theme.danger)
+        : off ? (ta.has-hover ? #4A1A27 : #3A1520)
+        : ta.has-hover ? #383A4C : #2A2C3B;
+    animate background { duration: 120ms; }
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-action-default => { clicked(); }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Icon {
+        width: 22px;
+        height: 22px;
+        commands: root.icon;
+        tint: root.leave ? white : root.off ? Theme.coral : Theme.ink;
+        stroke-width: 1.8px;
+    }
+    // the name of the button, above it while hovered
+    if ta.has-hover: Rectangle {
+        y: -self.height - 8px;
+        x: (root.width - self.width) / 2;
+        height: 28px;
+        width: tl.preferred-width + 20px;
+        border-radius: 8px;
+        background: #05060B;
+        tl := Text { text: root.tip; color: Theme.ink; font-size: 12.5px; font-weight: 600; }
+    }
+}
+
+component CallView inherits Rectangle {
+    background: Theme.call-bg;
+    property <int> n: Cafe.tiles.length;
+    VerticalLayout {
+        ChannelHeader {
+            glyph: Icons.speaker;
+            title: Cafe.chat-title;
+            topic: Cafe.tiles.length == 0 ? Cafe.s.nobody-here : Cafe.tiles.length + " · " + Cafe.s.here-now;
+            call: true;
+            IconButton { icon: Icons.chat; active: Cafe.call-chat; tip: Cafe.s.room-chat; clicked => { Cafe.call-chat = !Cafe.call-chat; } }
+        }
+        stage := Rectangle {
             vertical-stretch: 1;
-            content-height: max(self.height, ml.preferred-height);
-            // new messages: stay at the end
-            changed content-height => { self.content-y = min(0px, self.height - self.content-height); }
-            ml := VerticalLayout {
-                width: parent.width;
-                alignment: end;
-                padding-bottom: 12px;
-                // the start of the room
-                VerticalLayout {
-                    padding: 16px;
-                    spacing: 6px;
-                    Rectangle {
-                        height: 56px;
-                        Rectangle {
-                            x: Cafe.rtl ? parent.width - self.width : 0;
-                            width: 56px;
-                            height: 56px;
-                            border-radius: 28px;
-                            background: Theme.box;
-                            Icon { width: 28px; height: 28px; commands: Icons.speaker; tint: Theme.accent-text; }
-                        }
-                    }
-                    Text { text: Cafe.chat-title; color: Theme.heading; font-size: 22px; font-weight: 700; horizontal-alignment: Cafe.start; }
-                    Text { text: Cafe.messages.length == 0 ? Cafe.s.empty-chat : Cafe.s.empty-room; color: Theme.sec; font-size: 14px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+            // in this room's call: the tiles
+            if Cafe.here && root.n > 0: Rectangle {
+                property <int> cols: root.n <= 1 ? 1 : root.n <= 4 ? 2 : root.n <= 9 ? 3 : 4;
+                property <int> rows: ceil(root.n / self.cols);
+                property <length> gap: 8px;
+                property <length> room-w: self.width - 32px;
+                property <length> room-h: self.height - 16px;
+                property <length> tw: min(root.n == 1 ? 960px : 100000px, (self.room-w - (self.cols - 1) * self.gap) / self.cols, ((self.room-h - (self.rows - 1) * self.gap) / self.rows) * 16 / 9);
+                property <length> th: self.tw * 9 / 16;
+                property <length> x0: (self.width - (self.cols * self.tw + (self.cols - 1) * self.gap)) / 2;
+                property <length> y0: (self.height - (self.rows * self.th + (self.rows - 1) * self.gap)) / 2;
+                for t[i] in Cafe.tiles: Tile {
+                    property <int> c: Math.mod(i, parent.cols);
+                    property <int> r: floor(i / parent.cols);
+                    // a last row that is not full sits in the middle
+                    property <int> in-row: min(parent.cols, root.n - self.r * parent.cols);
+                    property <length> shift: (parent.cols - self.in-row) * (parent.tw + parent.gap) / 2;
+                    m: t;
+                    width: parent.tw;
+                    height: parent.th;
+                    x: parent.x0 + self.shift + (Cafe.rtl ? self.in-row - 1 - self.c : self.c) * (parent.tw + parent.gap);
+                    y: parent.y0 + self.r * (parent.th + parent.gap);
                 }
-                for m in Cafe.messages: MessageView { msg: m; }
+            }
+            // not in it yet: who is there, and the way in
+            if !Cafe.here: VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                Rectangle {
+                    height: 88px;
+                    Rectangle {
+                        width: 88px;
+                        height: 88px;
+                        border-radius: 24px;
+                        background: Theme.accent-wash;
+                        Icon { width: 34px; height: 34px; commands: Icons.speaker; tint: Theme.accent-text; }
+                    }
+                }
+                Text { text: Cafe.chat-title; color: Theme.heading; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: Cafe.tiles.length == 0 ? Cafe.s.nobody-here : Cafe.s.here-now; color: Theme.label; font-size: 14px; horizontal-alignment: center; }
+                if Cafe.tiles.length > 0: HorizontalLayout {
+                    alignment: center;
+                    spacing: 16px;
+                    padding-top: 6px;
+                    for t in Cafe.tiles: VerticalLayout {
+                        width: 72px;
+                        spacing: 6px;
+                        Rectangle { height: 48px; Avatar { size: 48px; tint: t.tint; speaking: t.speaking; } }
+                        Text { text: t.name; color: Theme.sec; font-size: 12px; font-weight: 600; horizontal-alignment: center; overflow: elide; }
+                    }
+                }
             }
         }
-        // the Zrzur app's message dock
+        // under the call: the buttons (in it), or the way in
         Rectangle {
-            height: 76px;
-            dock := Rectangle {
-                x: 16px;
-                y: 4px;
-                width: parent.width - 32px;
-                height: 52px;
-                border-radius: 12px;
-                background: Theme.dock;
-                border-width: 1px;
-                border-color: ci.has-focus ? #E0195F80 : Theme.hair-box;
-                TouchArea { mouse-cursor: MouseCursor.text; clicked => { ci.focus(); } }
-                HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 8px;
-                    spacing: 8px;
-                    if Cafe.rtl: IconButton {
-                        y: (parent.height - self.height) / 2;
-                        size: 36px;
-                        icon: Icons.send;
-                        active: ci.text != "";
-                        tip: Cafe.s.write;
-                        clicked => { if ci.text != "" { Cafe.send(ci.text); ci.text = ""; } }
-                    }
-                    Rectangle {
-                        horizontal-stretch: 1;
-                        if ci.text == "": Text {
-                            width: 100%;
-                            text: Cafe.s.write + " · " + Cafe.chat-title;
-                            color: Theme.label;
-                            font-size: 15px;
-                            vertical-alignment: center;
-                            horizontal-alignment: Cafe.start;
-                            overflow: elide;
-                        }
-                        ci := TextInput {
-                            width: 100%;
-                            color: Theme.ink;
-                            font-size: 15px;
-                            vertical-alignment: center;
-                            horizontal-alignment: Cafe.start;
-                            single-line: true;
-                            selection-background-color: Theme.selection;
-                            accepted => { if self.text != "" { Cafe.send(self.text); self.text = ""; } }
-                        }
-                    }
-                    if !Cafe.rtl: IconButton {
-                        y: (parent.height - self.height) / 2;
-                        size: 36px;
-                        icon: Icons.send;
-                        active: ci.text != "";
-                        tip: Cafe.s.write;
-                        clicked => { if ci.text != "" { Cafe.send(ci.text); ci.text = ""; } }
+            height: 84px;
+            if Cafe.here: HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                padding-top: 12px;
+                padding-bottom: 24px;
+                CallButton { icon: Cafe.muted ? Icons.mic-off : Icons.mic; off: Cafe.muted; tip: Cafe.s.mute; clicked => { Cafe.toggle-mute(); } }
+                CallButton { icon: Cafe.deafened ? Icons.head-off : Icons.head; off: Cafe.deafened; tip: Cafe.s.deafen; clicked => { Cafe.toggle-deafen(); } }
+                CallButton { icon: Icons.gear; tip: Cafe.s.settings; clicked => { Cafe.settings-page = 0; Cafe.settings-open = true; } }
+                CallButton { icon: Icons.hang; leave: true; tip: Cafe.s.leave; clicked => { Cafe.leave-voice(); } }
+            }
+            if !Cafe.here: HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                padding-top: 12px;
+                padding-bottom: 20px;
+                if !Cafe.rtl: CallButton { width: 52px; height: 52px; border-radius: 16px; icon: Cafe.muted ? Icons.mic-off : Icons.mic; off: Cafe.muted; tip: Cafe.s.mute; clicked => { Cafe.toggle-mute(); } }
+                Rectangle {
+                    width: min(360px, root.width - 120px);
+                    height: 52px;
+                    border-radius: 16px;
+                    background: ja.pressed ? Theme.accent-pressed : ja.has-hover ? Theme.accent-hover : Theme.accent;
+                    accessible-role: button;
+                    accessible-label: Cafe.s.join-call;
+                    accessible-action-default => { Cafe.join-voice(Cafe.selected-room); }
+                    ja := TouchArea { mouse-cursor: pointer; clicked => { Cafe.join-voice(Cafe.selected-room); } }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        Icon { y: 16px; width: 20px; height: 20px; commands: Icons.phone; tint: white; stroke-width: 2px; }
+                        Text { text: Cafe.s.join-call; color: white; font-size: 16px; font-weight: 600; vertical-alignment: center; }
                     }
                 }
+                if Cafe.rtl: CallButton { width: 52px; height: 52px; border-radius: 16px; icon: Cafe.muted ? Icons.mic-off : Icons.mic; off: Cafe.muted; tip: Cafe.s.mute; clicked => { Cafe.toggle-mute(); } }
             }
         }
+    }
+}
+
+// The call with the room's chat beside it (Zrzur: 8 px apart on the frame)
+component CallStage inherits Rectangle {
+    property <length> side: Cafe.call-chat ? min(380px, root.width * 0.4) : 0px;
+    CallView {
+        x: Cafe.rtl ? root.side : 0px;
+        width: root.width - root.side;
+    }
+    if Cafe.call-chat: Rectangle {
+        x: Cafe.rtl ? 0px : root.width - root.side;
+        width: root.side;
+        background: Theme.panel;
+        Rectangle { x: Cafe.rtl ? parent.width - 1px : 0px; width: 1px; background: Theme.subtle; }
+        ChatBody { side: true; }
     }
 }
 
 // ---------------------------------------------------------------- people
 
+// A member row: 44 tall, avatar 32 with the online dot, name and PC
 component PersonItem inherits Rectangle {
     in property <PersonRow> p;
-    height: 48px;
-    border-radius: 8px;
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: 44px;
+    border-radius: 6px;
     background: ta.has-hover ? Theme.row-hover : transparent;
     ta := TouchArea { }
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 12px;
-        if !Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 34px; tint: p.tint; dot: true; speaking: p.speaking; }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text { text: p.name; color: p.me ? Theme.accent-text : Theme.ink; font-size: 14.5px; font-weight: 600; overflow: elide; horizontal-alignment: Cafe.start; }
-            HorizontalLayout {
-                spacing: 4px;
-                if Cafe.rtl: Rectangle { horizontal-stretch: 1; }
-                if Cafe.rtl && p.room != "": Text { text: p.room; color: Theme.mint; font-size: 12px; overflow: elide; }
-                if Cafe.rtl && p.room != "": Icon { y: (parent.height - self.height) / 2; width: 13px; height: 13px; commands: Icons.speaker; tint: Theme.mint; }
-                Text { text: p.pc; color: Theme.label; font-size: 12px; overflow: elide; }
-                if !Cafe.rtl && p.room != "": Icon { y: (parent.height - self.height) / 2; width: 13px; height: 13px; commands: Icons.speaker; tint: Theme.mint; }
-                if !Cafe.rtl && p.room != "": Text { text: p.room; color: Theme.mint; font-size: 12px; overflow: elide; }
-                if !Cafe.rtl: Rectangle { horizontal-stretch: 1; }
-            }
-        }
-        if Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 34px; tint: p.tint; dot: true; speaking: p.speaking; }
+    Avatar { x: root.mx(8px, 32px); y: 6px; size: 32px; tint: root.p.tint; dot: true; speaking: root.p.speaking; }
+    Text {
+        x: root.mx(48px, self.width);
+        y: 4px;
+        width: root.width - 48px - 30px;
+        height: 20px;
+        text: root.p.name;
+        color: root.p.me ? Theme.accent-text : Theme.ink;
+        font-size: 14px;
+        font-weight: 500;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        overflow: elide;
     }
+    Text {
+        x: root.mx(48px, self.width);
+        y: 23px;
+        width: root.width - 48px - 30px;
+        height: 16px;
+        text: root.p.pc;
+        color: Theme.sec;
+        font-size: 12px;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        overflow: elide;
+    }
+    if p.deafened: Icon { x: root.mx(root.width - 24px, 16px); y: 14px; width: 16px; height: 16px; commands: Icons.head-off; tint: Theme.coral; }
+    if p.muted && !p.deafened: Icon { x: root.mx(root.width - 24px, 16px); y: 14px; width: 16px; height: 16px; commands: Icons.mic-off; tint: Theme.coral; }
 }
 
+// Members, as Zrzur groups them ("Lobby – 2", then "In the café – 3")
 component PeoplePane inherits Rectangle {
-    width: 248px;
+    width: 260px;
     background: Theme.panel;
-    VerticalLayout {
-        Text {
-            height: 48px;
-            text: Cafe.s.in-cafe + " — " + Cafe.people.length;
-            color: Theme.label;
-            font-size: 12.5px;
-            font-weight: 600;
-            vertical-alignment: bottom;
-            horizontal-alignment: Cafe.start;
-            x: 16px;
-            width: parent.width - 32px;
-        }
-        Rectangle { height: 8px; }
-        Flickable {
-            vertical-stretch: 1;
-            content-height: pl.preferred-height;
-            pl := VerticalLayout {
-                width: parent.width;
-                padding-left: 8px;
-                padding-right: 8px;
-                spacing: 2px;
-                for p in Cafe.people: PersonItem { p: p; }
+    Rectangle { x: Cafe.rtl ? parent.width - 1px : 0px; width: 1px; background: Theme.subtle; }
+    Flickable {
+        content-height: pl.preferred-height;
+        pl := VerticalLayout {
+            alignment: start;
+            padding-bottom: 12px;
+            for g in Cafe.people-groups: VerticalLayout {
+                Rectangle {
+                    height: 44px;
+                    Text {
+                        x: 16px;
+                        y: parent.height - self.height - 6px;
+                        width: parent.width - 24px;
+                        text: g.title + " – " + g.people.length;
+                        color: Theme.label;
+                        font-size: 12px;
+                        font-weight: 600;
+                        horizontal-alignment: Cafe.start;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    for p in g.people: PersonItem { p: p; }
+                }
             }
         }
     }
@@ -1308,9 +1799,84 @@ component PeoplePane inherits Rectangle {
 
 // ---------------------------------------------------------------- settings
 
+// A list to pick one of (devices, language): the choice, then a list under it
+component Select inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current;
+    in property <bool> cjk-last;
+    callback picked(int);
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: 40px;
+    border-radius: 10px;
+    background: ta.has-hover ? Theme.float-hover : Theme.field;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.field-hover : Theme.field-border;
+    accessible-role: combobox;
+    accessible-value: root.items[root.current];
+    accessible-action-default => { popup.show(); }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { popup.show(); } }
+    Text {
+        x: root.mx(14px, self.width);
+        width: root.width - 50px;
+        height: root.height;
+        text: root.items[root.current];
+        font-family: root.cjk-last && root.current == root.items.length - 1 ? Cafe.cjk-font : "IBM Plex Sans Arabic";
+        color: Theme.ink;
+        font-size: 14px;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        overflow: elide;
+    }
+    Icon { x: root.mx(root.width - 32px, 18px); y: 11px; width: 18px; height: 18px; commands: Icons.chevron-down; tint: Theme.label; }
+    popup := PopupWindow {
+        y: root.height + 6px;
+        width: root.width;
+        Rectangle {
+            background: Theme.panel;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.hair-pop;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #00000099;
+            VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                for n[i] in root.items: Rectangle {
+                    height: 36px;
+                    border-radius: 8px;
+                    background: i == root.current ? Theme.selected : la.has-hover ? Theme.float-hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: n;
+                    accessible-action-default => { root.picked(i); }
+                    la := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        if Cafe.rtl && i == root.current: Icon { y: 10px; width: 16px; height: 16px; commands: Icons.check; tint: Theme.accent-text; }
+                        Text {
+                            text: n;
+                            font-family: root.cjk-last && i == root.items.length - 1 ? Cafe.cjk-font : "IBM Plex Sans Arabic";
+                            color: i == root.current ? Theme.ink : Theme.sec;
+                            font-size: 13.5px;
+                            font-weight: i == root.current ? 600 : 400;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            horizontal-alignment: Cafe.start;
+                            overflow: elide;
+                        }
+                        if !Cafe.rtl && i == root.current: Icon { y: 10px; width: 16px; height: 16px; commands: Icons.check; tint: Theme.accent-text; }
+                    }
+                }
+            }
+        }
+    }
+}
+
 component SectionLabel inherits Text {
     color: Theme.label;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     horizontal-alignment: Cafe.start;
 }
@@ -1333,9 +1899,76 @@ component Line inherits Rectangle {
     background: Theme.divider;
 }
 
-component SettingsDialog inherits Rectangle {
-    background: #05060BB8;
-    TouchArea { clicked => { Cafe.settings-open = false; } }
+// A title and its explanation, with a control at the end
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    height: max(44px, tx.preferred-height);
+    tx := VerticalLayout {
+        x: root.mx(0px, self.width);
+        width: root.width - 72px;
+        spacing: 3px;
+        alignment: center;
+        Text { text: root.title; color: Theme.ink; font-size: 14.5px; font-weight: 600; horizontal-alignment: Cafe.start; wrap: word-wrap; }
+        if root.hint != "": Text { text: root.hint; color: Theme.sec; font-size: 13px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+    }
+    Rectangle {
+        x: root.mx(root.width - 56px, 56px);
+        width: 56px;
+        @children
+    }
+}
+
+// The microphone's level, as you speak (mint, apricot when too loud)
+component LevelMeter inherits Rectangle {
+    in property <float> level;
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.field;
+    Rectangle {
+        x: Cafe.rtl ? parent.width - self.width : 0px;
+        width: parent.width * Math.clamp(root.level, 0, 1);
+        border-radius: 4px;
+        background: root.level > 0.9 ? Theme.apricot : Theme.mint;
+        animate width { duration: 80ms; }
+    }
+}
+
+component SettingsNavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <int> page;
+    function mx(x: length, w: length) -> length { return Cafe.rtl ? root.width - x - w : x; }
+    property <bool> on: Cafe.settings-page == page;
+    height: 36px;
+    border-radius: 6px;
+    background: on ? Theme.selected : ta.has-hover ? Theme.row-hover : transparent;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-checked: on;
+    accessible-action-default => { Cafe.settings-page = root.page; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Cafe.settings-page = root.page; } }
+    if on: Rectangle { x: root.mx(0px, 3px); y: 10px; width: 3px; height: 16px; border-radius: 1.5px; background: Theme.accent; }
+    Icon { x: root.mx(10px, 20px); y: 8px; commands: root.icon; tint: root.on ? Theme.ink : Theme.sec; }
+    Text {
+        x: root.mx(40px, self.width);
+        width: root.width - 48px;
+        height: root.height;
+        text: root.text;
+        color: root.on || ta.has-hover ? Theme.ink : Theme.sec;
+        font-size: 15px;
+        font-weight: root.on ? 600 : 500;
+        vertical-alignment: center;
+        horizontal-alignment: Cafe.start;
+        overflow: elide;
+    }
+}
+
+// Settings over the whole window, as in the Zrzur app: pages on the side
+component SettingsScreen inherits Rectangle {
+    background: Theme.frame;
+    TouchArea { }
     FocusScope {
         key-pressed(e) => {
             if e.text == Key.Escape { Cafe.settings-open = false; return accept; }
@@ -1343,139 +1976,188 @@ component SettingsDialog inherits Rectangle {
         }
         init => { self.focus(); }
     }
-    Rectangle {
-        width: min(520px, parent.width - 40px);
-        height: min(head.preferred-height + body.preferred-height + foot.preferred-height + 2px, parent.height - 40px);
-        border-radius: 16px;
-        background: Theme.panel;
-        border-width: 1px;
-        border-color: Theme.hair-pop;
-        drop-shadow-blur: 40px;
-        drop-shadow-offset-y: 12px;
-        drop-shadow-color: #000000B0;
-        clip: true;
-        accessible-role: groupbox;
-        accessible-label: Cafe.s.settings;
-        TouchArea { }
-        VerticalLayout {
-            head := HorizontalLayout {
-                padding: 20px;
-                padding-bottom: 16px;
-                if Cafe.rtl: IconButton { size: 32px; icon: Icons.close; tip: Cafe.s.close; clicked => { Cafe.settings-open = false; } }
-                Text { text: Cafe.s.settings; color: Theme.heading; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
-                if !Cafe.rtl: IconButton { size: 32px; icon: Icons.close; tip: Cafe.s.close; clicked => { Cafe.settings-open = false; } }
+    HorizontalLayout {
+        // the pages
+        if !Cafe.rtl: Rectangle {
+            width: 240px;
+            background: Theme.panel;
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 20px;
+                spacing: 2px;
+                SectionLabel { text: Cafe.s.settings; height: 28px; }
+                SettingsNavItem { text: Cafe.s.voice-audio; icon: Icons.mic; page: 0; }
+                SettingsNavItem { text: Cafe.s.language; icon: Icons.globe; page: 1; }
+                SettingsNavItem { text: Cafe.s.account; icon: Icons.users; page: 2; }
             }
-            Line { }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            background: Theme.panel;
             Flickable {
-                vertical-stretch: 1;
-                content-height: body.preferred-height;
+                content-height: max(self.height, body.preferred-height);
                 body := VerticalLayout {
-                    width: parent.width;
-                    padding: 20px;
-                    spacing: 10px;
-                    SectionLabel { text: Cafe.s.voice; }
-                    SettingsBox {
-                        // the neighbour guard
-                        Text { text: Cafe.s.guard; color: Theme.ink; font-size: 14.5px; font-weight: 600; horizontal-alignment: Cafe.start; }
-                        Text { text: Cafe.s.guard-hint; color: Theme.sec; font-size: 13px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
-                        Tabs {
-                            size: 36px;
-                            items: [Cafe.s.guard-off, Cafe.s.guard-normal, Cafe.s.guard-strong];
-                            current: Cafe.guard-level;
-                            pick(i) => { Cafe.set-guard(i); }
-                        }
-                        if Cafe.own-level != "": Text { text: Cafe.s.your-level + ": " + Cafe.own-level; color: Theme.mint; font-size: 12.5px; horizontal-alignment: Cafe.start; }
-                        Line { }
-                        // push to talk
-                        HorizontalLayout {
-                            spacing: 12px;
-                            if Cafe.rtl: Switch { y: (parent.height - self.height) / 2; on: Cafe.ptt; toggled => { Cafe.set-ptt(!Cafe.ptt); } }
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 4px;
-                                Text { text: Cafe.s.ptt; color: Theme.ink; font-size: 14.5px; font-weight: 600; horizontal-alignment: Cafe.start; }
-                                Text { text: Cafe.s.ptt-hint; color: Theme.sec; font-size: 13px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
-                            }
-                            if !Cafe.rtl: Switch { y: (parent.height - self.height) / 2; on: Cafe.ptt; toggled => { Cafe.set-ptt(!Cafe.ptt); } }
-                        }
-                        if Cafe.ptt: HorizontalLayout {
-                            spacing: 10px;
-                            if Cafe.rtl: key-l := Rectangle {
-                                height: 36px;
-                                width: max(128px, kll.preferred-width + 28px);
-                                border-radius: 10px;
-                                background: Cafe.choosing-key ? Theme.accent-wash : kla.has-hover ? Theme.tonal-hover : Theme.tonal;
-                                border-width: 1px;
-                                border-color: Cafe.choosing-key ? Theme.accent : Theme.border-strong;
-                                accessible-role: button;
-                                accessible-label: Cafe.s.ptt-key;
-                                accessible-action-default => { Cafe.choose-key(); }
-                                kla := TouchArea { mouse-cursor: pointer; clicked => { Cafe.choose-key(); } }
-                                kll := Text { text: Cafe.choosing-key ? Cafe.s.press-key : Cafe.ptt-key-label; color: Theme.ink; font-size: 13.5px; font-weight: 600; }
-                            }
-                            Text { text: Cafe.s.ptt-key; color: Theme.sec; font-size: 13.5px; vertical-alignment: center; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
-                            if !Cafe.rtl: Rectangle {
-                                height: 36px;
-                                width: max(128px, klr.preferred-width + 28px);
-                                border-radius: 10px;
-                                background: Cafe.choosing-key ? Theme.accent-wash : kra.has-hover ? Theme.tonal-hover : Theme.tonal;
-                                border-width: 1px;
-                                border-color: Cafe.choosing-key ? Theme.accent : Theme.border-strong;
-                                accessible-role: button;
-                                accessible-label: Cafe.s.ptt-key;
-                                accessible-action-default => { Cafe.choose-key(); }
-                                kra := TouchArea { mouse-cursor: pointer; clicked => { Cafe.choose-key(); } }
-                                klr := Text { text: Cafe.choosing-key ? Cafe.s.press-key : Cafe.ptt-key-label; color: Theme.ink; font-size: 13.5px; font-weight: 600; }
-                            }
-                        }
-                        Line { }
-                        // volumes
-                        HorizontalLayout {
-                            if Cafe.rtl: Text { text: Math.round(Cafe.mic-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
-                            Text { text: Cafe.s.mic-volume; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
-                            if !Cafe.rtl: Text { text: Math.round(Cafe.mic-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
-                        }
-                        Level { value <=> Cafe.mic-volume; changed(v) => { Cafe.set-mic(v); } }
-                        HorizontalLayout {
-                            if Cafe.rtl: Text { text: Math.round(Cafe.speaker-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
-                            Text { text: Cafe.s.speaker-volume; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
-                            if !Cafe.rtl: Text { text: Math.round(Cafe.speaker-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
-                        }
-                        Level { value <=> Cafe.speaker-volume; changed(v) => { Cafe.set-speaker(v); } }
+                    alignment: start;
+                    x: max(24px, (parent.width - 640px) / 2);
+                    width: min(640px, parent.width - 48px);
+                    padding-top: 28px;
+                    padding-bottom: 40px;
+                    spacing: 12px;
+                    Text {
+                        text: Cafe.settings-page == 0 ? Cafe.s.voice-audio : Cafe.settings-page == 1 ? Cafe.s.language : Cafe.s.account;
+                        color: Theme.heading;
+                        font-size: 22px;
+                        font-weight: 700;
+                        horizontal-alignment: Cafe.start;
                     }
-                    Rectangle { height: 6px; }
-                    SectionLabel { text: Cafe.s.language; }
-                    SettingsBox {
-                        LangSelect { full: true; height: 40px; }
-                    }
-                    Rectangle { height: 6px; }
-                    SectionLabel { text: Cafe.s.account; }
-                    SettingsBox {
-                        HorizontalLayout {
-                            spacing: 12px;
-                            if Cafe.rtl: TonalButton { y: (parent.height - self.height) / 2; danger: true; text: Cafe.s.sign-out; clicked => { Cafe.settings-open = false; Cafe.sign-out(); } }
-                            if !Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 40px; tint: Cafe.me-tint; }
-                            VerticalLayout {
-                                alignment: center;
-                                horizontal-stretch: 1;
-                                Text { text: Cafe.me-name; color: Theme.ink; font-size: 15px; font-weight: 600; horizontal-alignment: Cafe.start; overflow: elide; }
-                                Text { text: Cafe.cafe + " · " + Cafe.me-pc; color: Theme.label; font-size: 12.5px; horizontal-alignment: Cafe.start; overflow: elide; }
+                    Rectangle { height: 4px; }
+                    // ---- voice and sound
+                    if Cafe.settings-page == 0: VerticalLayout {
+                        spacing: 10px;
+                        SectionLabel { text: Cafe.s.devices; }
+                        SettingsBox {
+                            Text { text: Cafe.s.input-device; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-alignment: Cafe.start; }
+                            Select { items: Cafe.inputs; current: Cafe.input-index; picked(i) => { Cafe.set-input(i); } }
+                            Text { text: Cafe.s.output-device; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-alignment: Cafe.start; }
+                            Select { items: Cafe.outputs; current: Cafe.output-index; picked(i) => { Cafe.set-output(i); } }
+                            Line { }
+                            // try the microphone: hear yourself as others do
+                            HorizontalLayout {
+                                spacing: 10px;
+                                if Cafe.rtl: TonalButton { text: Cafe.s.test-sound; clicked => { Cafe.test-sound(); } }
+                                if Cafe.rtl: Rectangle { horizontal-stretch: 1; }
+                                if !Cafe.rtl: Rectangle {
+                                    height: 36px;
+                                    width: max(140px, mt.preferred-width + 28px);
+                                    border-radius: 10px;
+                                    background: Cafe.mic-testing ? (mta.has-hover ? Theme.danger-hover : Theme.danger) : (mta.has-hover ? Theme.accent-hover : Theme.accent);
+                                    accessible-role: button;
+                                    accessible-label: mt.text;
+                                    accessible-action-default => { Cafe.mic-test(); }
+                                    mta := TouchArea { mouse-cursor: pointer; clicked => { Cafe.mic-test(); } }
+                                    mt := Text { text: Cafe.mic-testing ? Cafe.s.mic-test-stop : Cafe.s.mic-test; color: white; font-size: 13.5px; font-weight: 600; }
+                                }
+                                if !Cafe.rtl: Rectangle { horizontal-stretch: 1; }
+                                if !Cafe.rtl: TonalButton { text: Cafe.s.test-sound; clicked => { Cafe.test-sound(); } }
+                                if Cafe.rtl: Rectangle {
+                                    height: 36px;
+                                    width: max(140px, mt2.preferred-width + 28px);
+                                    border-radius: 10px;
+                                    background: Cafe.mic-testing ? (mta2.has-hover ? Theme.danger-hover : Theme.danger) : (mta2.has-hover ? Theme.accent-hover : Theme.accent);
+                                    accessible-role: button;
+                                    accessible-label: mt2.text;
+                                    accessible-action-default => { Cafe.mic-test(); }
+                                    mta2 := TouchArea { mouse-cursor: pointer; clicked => { Cafe.mic-test(); } }
+                                    mt2 := Text { text: Cafe.mic-testing ? Cafe.s.mic-test-stop : Cafe.s.mic-test; color: white; font-size: 13.5px; font-weight: 600; }
+                                }
                             }
-                            if Cafe.rtl: Avatar { y: (parent.height - self.height) / 2; size: 40px; tint: Cafe.me-tint; }
-                            if !Cafe.rtl: TonalButton { y: (parent.height - self.height) / 2; danger: true; text: Cafe.s.sign-out; clicked => { Cafe.settings-open = false; Cafe.sign-out(); } }
+                            Text { text: Cafe.s.mic-test-hint; color: Theme.sec; font-size: 13px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+                            LevelMeter { level: Cafe.mic-level; }
+                        }
+                        Rectangle { height: 6px; }
+                        SectionLabel { text: Cafe.s.voice; }
+                        SettingsBox {
+                            // the neighbour guard
+                            Text { text: Cafe.s.guard; color: Theme.ink; font-size: 14.5px; font-weight: 600; horizontal-alignment: Cafe.start; }
+                            Text { text: Cafe.s.guard-hint; color: Theme.sec; font-size: 13px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+                            Tabs {
+                                size: 36px;
+                                items: [Cafe.s.guard-off, Cafe.s.guard-normal, Cafe.s.guard-strong];
+                                current: Cafe.guard-level;
+                                pick(i) => { Cafe.set-guard(i); }
+                            }
+                            if Cafe.own-level != "": Text { text: Cafe.s.your-level + ": " + Cafe.own-level; color: Theme.mint; font-size: 12.5px; horizontal-alignment: Cafe.start; }
+                            Line { }
+                            SettingRow {
+                                title: Cafe.s.ptt;
+                                hint: Cafe.s.ptt-hint;
+                                Switch { x: Cafe.rtl ? 0px : 56px - self.width; y: (parent.height - self.height) / 2; on: Cafe.ptt; toggled => { Cafe.set-ptt(!Cafe.ptt); } }
+                            }
+                            if Cafe.ptt: Rectangle {
+                                function mx(x: length, w: length) -> length { return Cafe.rtl ? self.width - x - w : x; }
+                                height: 36px;
+                                Text { x: parent.mx(0px, self.width); width: parent.width - 160px; height: parent.height; text: Cafe.s.ptt-key; color: Theme.sec; font-size: 13.5px; vertical-alignment: center; horizontal-alignment: Cafe.start; }
+                                Rectangle {
+                                    x: parent.mx(parent.width - self.width, self.width);
+                                    height: 36px;
+                                    width: max(128px, kl.preferred-width + 28px);
+                                    border-radius: 10px;
+                                    background: Cafe.choosing-key ? Theme.accent-wash : ka.has-hover ? Theme.tonal-hover : Theme.tonal;
+                                    border-width: 1px;
+                                    border-color: Cafe.choosing-key ? Theme.accent : Theme.border-strong;
+                                    accessible-role: button;
+                                    accessible-label: Cafe.s.ptt-key;
+                                    accessible-action-default => { Cafe.choose-key(); }
+                                    ka := TouchArea { mouse-cursor: pointer; clicked => { Cafe.choose-key(); } }
+                                    kl := Text { text: Cafe.choosing-key ? Cafe.s.press-key : Cafe.ptt-key-label; color: Theme.ink; font-size: 13.5px; font-weight: 600; }
+                                }
+                            }
+                            Line { }
+                            // volumes
+                            HorizontalLayout {
+                                if Cafe.rtl: Text { text: Math.round(Cafe.mic-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
+                                Text { text: Cafe.s.mic-volume; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
+                                if !Cafe.rtl: Text { text: Math.round(Cafe.mic-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
+                            }
+                            Level { value <=> Cafe.mic-volume; changed(v) => { Cafe.set-mic(v); } }
+                            HorizontalLayout {
+                                if Cafe.rtl: Text { text: Math.round(Cafe.speaker-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
+                                Text { text: Cafe.s.speaker-volume; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
+                                if !Cafe.rtl: Text { text: Math.round(Cafe.speaker-volume * 100) + "%"; color: Theme.sec; font-size: 13px; }
+                            }
+                            Level { value <=> Cafe.speaker-volume; changed(v) => { Cafe.set-speaker(v); } }
+                        }
+                        Text { text: Cafe.s.saved-on-box; color: Theme.label; font-size: 12.5px; wrap: word-wrap; horizontal-alignment: Cafe.start; }
+                    }
+                    // ---- language
+                    if Cafe.settings-page == 1: SettingsBox {
+                        Select { items: Cafe.lang-names; current: Cafe.lang; cjk-last: true; picked(i) => { Cafe.set-lang(i); } }
+                    }
+                    // ---- account
+                    if Cafe.settings-page == 2: SettingsBox {
+                        Rectangle {
+                            function mx(x: length, w: length) -> length { return Cafe.rtl ? self.width - x - w : x; }
+                            height: 56px;
+                            Avatar { x: parent.mx(0px, 48px); y: 4px; size: 48px; tint: Cafe.me-tint; dot: true; cut: Theme.box; }
+                            Text { x: parent.mx(62px, self.width); y: 8px; width: parent.width - 62px - 150px; text: Cafe.me-name; color: Theme.ink; font-size: 16px; font-weight: 600; horizontal-alignment: Cafe.start; overflow: elide; }
+                            Text { x: parent.mx(62px, self.width); y: 31px; width: parent.width - 62px - 150px; text: Cafe.cafe + " · " + Cafe.me-pc; color: Theme.label; font-size: 13px; horizontal-alignment: Cafe.start; overflow: elide; }
+                            TonalButton { x: parent.mx(parent.width - self.width, self.width); y: 10px; danger: true; text: Cafe.s.sign-out; clicked => { Cafe.settings-open = false; Cafe.sign-out(); } }
                         }
                     }
                 }
             }
-            Line { }
-            foot := HorizontalLayout {
-                padding: 16px;
-                padding-left: 20px;
-                padding-right: 20px;
-                spacing: 16px;
-                if Cafe.rtl: PrimaryButton { y: (parent.height - self.height) / 2; text: Cafe.s.done; clicked => { Cafe.settings-open = false; } }
-                Text { text: Cafe.s.saved-on-box; color: Theme.label; font-size: 12.5px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; horizontal-alignment: Cafe.start; }
-                if !Cafe.rtl: PrimaryButton { y: (parent.height - self.height) / 2; text: Cafe.s.done; clicked => { Cafe.settings-open = false; } }
+            // close, at the top end (Zrzur: a round button with ESC under it)
+            VerticalLayout {
+                x: Cafe.rtl ? 20px : parent.width - 56px;
+                y: 20px;
+                width: 36px;
+                height: 60px;
+                spacing: 4px;
+                Rectangle {
+                    height: 36px;
+                    border-radius: 18px;
+                    border-width: 1.5px;
+                    border-color: ca.has-hover ? Theme.ink : Theme.label;
+                    accessible-role: button;
+                    accessible-label: Cafe.s.close;
+                    accessible-action-default => { Cafe.settings-open = false; }
+                    ca := TouchArea { mouse-cursor: pointer; clicked => { Cafe.settings-open = false; } }
+                    Icon { width: 18px; height: 18px; commands: Icons.close; tint: ca.has-hover ? Theme.ink : Theme.label; }
+                }
+                Text { text: "ESC"; color: Theme.label; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+            }
+        }
+        if Cafe.rtl: Rectangle {
+            width: 240px;
+            background: Theme.panel;
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 20px;
+                spacing: 2px;
+                SectionLabel { text: Cafe.s.settings; height: 28px; }
+                SettingsNavItem { text: Cafe.s.voice-audio; icon: Icons.mic; page: 0; }
+                SettingsNavItem { text: Cafe.s.language; icon: Icons.globe; page: 1; }
+                SettingsNavItem { text: Cafe.s.account; icon: Icons.users; page: 2; }
             }
         }
     }
@@ -1483,17 +2165,34 @@ component SettingsDialog inherits Rectangle {
 
 // ---------------------------------------------------------------- the window
 
+// The rail and the channel list, with the account card floating over both
+component Side inherits Rectangle {
+    width: 332px;
+    HorizontalLayout {
+        if !Cafe.rtl: Rail { }
+        ChannelList { }
+        if Cafe.rtl: Rail { }
+    }
+    AccountCard {
+        x: 8px;
+        width: parent.width - 16px;
+        y: parent.height - self.height - 8px;
+    }
+}
+
 export component AppWindow inherits Window {
     title: Cafe.cafe == "" ? "Zrzur Café" : Cafe.cafe + " · Zrzur Café";
     icon: @image-url("../assets/icon.png");
     background: Theme.frame;
     no-frame: Cafe.frameless;
-    preferred-width: 1180px;
-    preferred-height: 720px;
-    min-width: 760px;
-    min-height: 520px;
+    preferred-width: 1280px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 560px;
     default-font-family: Cafe.lang == 6 ? Cafe.cjk-font : "IBM Plex Sans Arabic";
     default-font-size: 15px;
+    property <bool> settings-shown: Cafe.settings-open;
+    changed settings-shown => { Cafe.settings-toggled(self.settings-shown); }
 
     VerticalLayout {
         TitleStrip { title: Cafe.cafe == "" ? "Zrzur Café" : Cafe.cafe; }
@@ -1501,20 +2200,20 @@ export component AppWindow inherits Window {
             vertical-stretch: 1;
             if Cafe.stage == 0: FindScreen { }
             if Cafe.stage == 1: SignScreen { }
-            // the café: rooms | chat | people (mirrored in Arabic); the panes
-            // sit on the frame with a little gap, as in the Zrzur app
+            // the café: rail and rooms | chat or call | members (mirrored in Arabic)
             if Cafe.stage == 2: HorizontalLayout {
-                padding: 0px;
-                spacing: 1px;
-                if !Cafe.rtl: Sidebar { }
-                if Cafe.rtl && Cafe.show-people && parent.width > 940px: PeoplePane { }
-                ChatPane { horizontal-stretch: 1; }
-                if !Cafe.rtl && Cafe.show-people && parent.width > 940px: PeoplePane { }
-                if Cafe.rtl: Sidebar { }
+                property <bool> members: Cafe.show-people && !Cafe.view-voice && self.width > 1040px;
+                if !Cafe.rtl: Side { }
+                if Cafe.rtl && self.members: PeoplePane { }
+                if !Cafe.view-voice: ChatPane { horizontal-stretch: 1; }
+                if Cafe.view-voice: CallStage { horizontal-stretch: 1; }
+                if !Cafe.rtl && self.members: PeoplePane { }
+                if Cafe.rtl: Side { }
             }
-            if Cafe.stage == 2 && Cafe.settings-open: SettingsDialog { }
+            if Cafe.stage == 2 && Cafe.settings-open: SettingsScreen { }
         }
     }
+
 
     // ---------- resizing (Windows: no system frame) ----------
     if Cafe.frameless && !Cafe.mac && !Cafe.maximized: Rectangle {

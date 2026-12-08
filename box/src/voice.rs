@@ -122,10 +122,79 @@ pub fn find_binary(given: Option<PathBuf>) -> Option<PathBuf> {
     p.exists().then_some(p)
 }
 
+async fn port_open() -> bool {
+    tokio::net::TcpStream::connect(("127.0.0.1", VOICE_PORT)).await.is_ok()
+}
+
+/// Stop a process by its id (the voice server a crashed box left behind)
+fn stop_pid(pid: u32) {
+    #[cfg(windows)]
+    use std::os::windows::process::CommandExt;
+    #[cfg(windows)]
+    let _ = std::process::Command::new("taskkill")
+        .args(["/F", "/PID", &pid.to_string()])
+        .creation_flags(0x0800_0000)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    #[cfg(not(windows))]
+    let _ = std::process::Command::new("kill").args(["-9", &pid.to_string()]).status();
+}
+
+/// Windows: the voice server ends with the box, however the box ends, by
+/// putting it in a job that is closed when the box's process goes away
+#[cfg(windows)]
+fn bind_to_box(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::JobObjects::*;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+    // SAFETY: plain Win32 calls; the job handle is kept open on purpose for the
+    // box's whole life (the system closes it when the box ends)
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const _,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        let process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+        if !process.is_null() {
+            if AssignProcessToJobObject(job, process) == 0 {
+                log::warn!("could not tie the voice server to the box");
+            }
+            CloseHandle(process);
+        }
+    }
+}
+
 impl Server {
     pub async fn start(binary: &Path, data: &Path, keys: Keys) -> Result<Self> {
         let conf = data.join("livekit.yaml");
         std::fs::write(&conf, config(&keys)).context("write the voice server's config")?;
+        // a voice server left over from a box that did not end cleanly (power
+        // cut, crash, killed) still holds the port: stop it first
+        let pid_file = data.join("livekit.pid");
+        if port_open().await {
+            if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|s| s.trim().parse::<u32>().ok()) {
+                log::warn!("a voice server from before is still running (pid {pid}); stopping it");
+                stop_pid(pid);
+                for _ in 0..30 {
+                    if !port_open().await {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+            }
+            if port_open().await {
+                anyhow::bail!("port {VOICE_PORT} is used by another program: close it, then start the box again");
+            }
+        }
         let mut cmd = Command::new(binary);
         cmd.arg("--config").arg(&conf).stdout(Stdio::null()).stderr(Stdio::inherit()).kill_on_drop(true);
         #[cfg(windows)]
@@ -134,10 +203,15 @@ impl Server {
             cmd.creation_flags(0x0800_0000);
         }
         let child = cmd.spawn().with_context(|| format!("start {}", binary.display()))?;
+        if let Some(pid) = child.id() {
+            let _ = std::fs::write(&pid_file, pid.to_string());
+            #[cfg(windows)]
+            bind_to_box(pid);
+        }
         let server = Server { child: Some(child), keys, http: reqwest::Client::new() };
         // ready when its port answers
         for _ in 0..50 {
-            if tokio::net::TcpStream::connect(("127.0.0.1", VOICE_PORT)).await.is_ok() {
+            if port_open().await {
                 return Ok(server);
             }
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;

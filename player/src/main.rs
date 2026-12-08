@@ -59,6 +59,14 @@ enum Cmd {
     SetSpeaker(f32),
     /// Twice a second: the guard's learned level for the settings
     Tick,
+    /// Show a room's call instead of its chat
+    OpenVoice(i64),
+    Search(String),
+    SetInput(i32),
+    SetOutput(i32),
+    MicTest,
+    TestSound,
+    SettingsOpen(bool),
 }
 
 struct Args {
@@ -149,6 +157,20 @@ struct App {
     own_level: Option<i32>,
     /// The window's sliders take the settings' volumes (after sign-in)
     volumes_dirty: bool,
+    /// The open room shows its call (not its chat)
+    view_voice: bool,
+    /// Rooms with messages not seen yet
+    unread: HashSet<i64>,
+    search: String,
+    /// The microphone and speakers chosen on this PC ("" the system's);
+    /// not kept on the box: the next PC has other devices
+    input: String,
+    output: String,
+    inputs: Vec<String>,
+    outputs: Vec<String>,
+    /// Checking the microphone outside a call: its own engine
+    mic_test: Option<(audio::Engine, mpsc::Receiver<Vec<i16>>)>,
+    mic_testing: bool,
 }
 
 impl App {
@@ -255,6 +277,44 @@ impl App {
         self.call_generation += 1;
         self.voice_room = None;
         self.speakers.clear();
+        if self.mic_testing && self.mic_test.is_none() {
+            self.stop_mic_test();
+        }
+    }
+
+    fn devices(&self) -> voice::Devices {
+        voice::Devices { input: self.input.clone(), output: self.output.clone() }
+    }
+
+    fn start_mic_test(&mut self) {
+        self.mic_testing = true;
+        // in a call its microphone is already open: only hear yourself
+        if self.call.is_none() {
+            let (ftx, frx) = mpsc::channel(8);
+            let engine = audio::start(self.shared.clone(), self.input.clone(), self.output.clone(), ftx);
+            self.mic_test = Some((engine, frx));
+        }
+        self.shared.set_loopback(true);
+    }
+
+    fn stop_mic_test(&mut self) {
+        self.mic_testing = false;
+        self.shared.set_loopback(false);
+        if self.mic_test.take().is_some() {
+            memory::trim();
+        }
+    }
+
+    /// The chosen devices, now: in the call and in the microphone check
+    fn devices_changed(&mut self) {
+        let d = self.devices();
+        if let Some(c) = self.call.as_mut() {
+            c.set_devices(d);
+        }
+        if self.mic_test.is_some() {
+            self.mic_test = None;
+            self.start_mic_test();
+        }
     }
 
     fn sync_audio(&self) {
@@ -406,15 +466,61 @@ impl App {
                 self.set_note(String::new(), false);
                 self.send(if mode == 1 { ToBox::Register { name, pin } } else { ToBox::SignIn { name, pin } });
             }
-            Cmd::Select(room) => {
+            Cmd::Select(room) | Cmd::OpenVoice(room) => {
+                self.view_voice = matches!(cmd, Cmd::OpenVoice(_));
+                if self.selected != Some(room) {
+                    self.search.clear();
+                }
                 self.selected = Some(room);
+                self.unread.remove(&room);
                 if !self.messages.contains_key(&room) {
                     self.send(ToBox::History { room });
                 }
             }
+            Cmd::Search(text) => self.search = text,
+            Cmd::SetInput(i) => {
+                self.input = if i <= 0 { String::new() } else { self.inputs.get(i as usize - 1).cloned().unwrap_or_default() };
+                self.devices_changed();
+            }
+            Cmd::SetOutput(i) => {
+                self.output = if i <= 0 { String::new() } else { self.outputs.get(i as usize - 1).cloned().unwrap_or_default() };
+                self.devices_changed();
+            }
+            Cmd::MicTest => {
+                if self.mic_testing {
+                    self.stop_mic_test();
+                } else {
+                    self.start_mic_test();
+                }
+            }
+            Cmd::TestSound => {
+                // the speakers must be open to play it
+                if self.call.is_none() && self.mic_test.is_none() {
+                    let (ftx, frx) = mpsc::channel(8);
+                    let engine = audio::start(self.shared.clone(), self.input.clone(), self.output.clone(), ftx);
+                    self.mic_test = Some((engine, frx));
+                }
+                self.shared.play_test_sound();
+            }
+            Cmd::SettingsOpen(open) => {
+                if open {
+                    self.inputs = audio::input_names();
+                    self.outputs = audio::output_names();
+                } else if self.mic_testing || self.mic_test.is_some() {
+                    self.stop_mic_test();
+                }
+            }
             Cmd::Join(room) => {
+                // joining shows the call
+                self.selected = Some(room);
+                self.view_voice = true;
+                self.unread.remove(&room);
                 if self.voice_room == Some(room) && self.call.is_some() {
                     return;
+                }
+                // the microphone check's own devices close before the call opens them
+                if self.mic_test.is_some() {
+                    self.stop_mic_test();
                 }
                 self.end_call();
                 self.voice_room = Some(room);
@@ -465,6 +571,7 @@ impl App {
                     Ok(call) => {
                         self.call = Some(call);
                         self.sync_audio();
+                        // remove the "Join" state only once the voice really works
                     }
                     Err(e) => {
                         log::error!("voice: {e:#}");
@@ -558,6 +665,10 @@ impl App {
             }
             ToPlayer::People { people } => self.people = people,
             ToPlayer::Message { message } => {
+                let mine = self.me.as_ref().is_some_and(|u| u.id == message.author.id);
+                if !mine && (self.selected != Some(message.room) || self.view_voice) {
+                    self.unread.insert(message.room);
+                }
                 let list = self.messages.entry(message.room).or_default();
                 list.push(message);
                 if list.len() > KEEP {
@@ -566,6 +677,15 @@ impl App {
             }
             ToPlayer::History { room, messages } => {
                 self.messages.insert(room, messages);
+            }
+            ToPlayer::Deleted { room, message } => {
+                if let Some(list) = self.messages.get_mut(&room) {
+                    list.retain(|m| m.id != message);
+                }
+            }
+            ToPlayer::Cleared { room } => {
+                self.messages.insert(room, vec![]);
+                self.unread.remove(&room);
             }
             ToPlayer::Voice { room, port, token } => {
                 if self.voice_room != Some(room) || self.call.is_some() {
@@ -576,7 +696,7 @@ impl App {
                 let url = format!("ws://{host}:{port}");
                 self.call_generation += 1;
                 let g = self.call_generation;
-                let (tx, shared) = (self.tx.clone(), self.shared.clone());
+                let (tx, shared, devices) = (self.tx.clone(), self.shared.clone(), self.devices());
                 tokio::spawn(async move {
                     let (etx, mut erx) = mpsc::unbounded_channel();
                     let r = voice::Call::connect(
@@ -584,7 +704,7 @@ impl App {
                         &url,
                         &token,
                         shared,
-                        voice::Devices { input: String::new(), output: String::new() },
+                        devices,
                         HashMap::new(),
                         // the café's network has room: the Zrzur app's voice rate
                         voice::Quality { bitrate: 64_000, music: false },
@@ -621,6 +741,7 @@ impl App {
                 name: r.name.clone().into(),
                 selected: Some(r.id) == self.selected,
                 mine: Some(r.id) == self.voice_room,
+                unread: self.unread.contains(&r.id),
                 members: r
                     .voice
                     .iter()
@@ -636,27 +757,70 @@ impl App {
             })
             .collect();
         // where each person's voice is
-        let voice_of = |id: i64| self.rooms.iter().find(|r| r.voice.iter().any(|v| v.user.id == id)).map(|r| r.name.clone()).unwrap_or_default();
-        let mut people: Vec<PersonRow> = self
+        let voice_of = |id: i64| {
+            self.rooms.iter().enumerate().find_map(|(i, r)| r.voice.iter().find(|v| v.user.id == id).map(|v| (i, r.name.clone(), v.muted, v.deafened)))
+        };
+        let mut people: Vec<(Option<usize>, PersonRow)> = self
             .people
             .iter()
-            .map(|p| PersonRow {
-                name: p.user.name.clone().into(),
-                tint: tint(p.user.id),
-                pc: p.pc.clone().into(),
-                room: voice_of(p.user.id).into(),
-                me: Some(p.user.id) == me_id,
-                speaking: speaking(p.user.id),
+            .map(|p| {
+                let v = voice_of(p.user.id);
+                (
+                    v.as_ref().map(|v| v.0),
+                    PersonRow {
+                        name: p.user.name.clone().into(),
+                        tint: tint(p.user.id),
+                        pc: p.pc.clone().into(),
+                        room: v.as_ref().map(|v| v.1.clone()).unwrap_or_default().into(),
+                        me: Some(p.user.id) == me_id,
+                        speaking: speaking(p.user.id),
+                        muted: v.as_ref().is_some_and(|v| v.2),
+                        deafened: v.as_ref().is_some_and(|v| v.3),
+                    },
+                )
             })
             .collect();
         // you first, then by PC (PC-2 before PC-10)
-        people.sort_by(|a, b| b.me.cmp(&a.me).then_with(|| natural(&a.pc).cmp(&natural(&b.pc))));
+        people.sort_by(|(_, a), (_, b)| b.me.cmp(&a.me).then_with(|| natural(&a.pc).cmp(&natural(&b.pc))));
+        // grouped as Zrzur groups members: each room's voice, then the rest
+        let strings = words::strings(lang);
+        let mut groups: Vec<(String, Vec<PersonRow>)> = vec![];
+        for (i, r) in self.rooms.iter().enumerate() {
+            let in_it: Vec<PersonRow> = people.iter().filter(|(g, _)| *g == Some(i)).map(|(_, p)| p.clone()).collect();
+            if !in_it.is_empty() {
+                groups.push((r.name.clone(), in_it));
+            }
+        }
+        let rest: Vec<PersonRow> = people.iter().filter(|(g, _)| g.is_none()).map(|(_, p)| p.clone()).collect();
+        if !rest.is_empty() {
+            groups.push((strings.in_cafe.to_string(), rest));
+        }
+        let people: Vec<PersonRow> = people.into_iter().map(|(_, p)| p).collect();
+        // the open room's call
+        let tiles: Vec<VoiceMember> = self
+            .selected
+            .and_then(|s| self.rooms.iter().find(|r| r.id == s))
+            .map(|r| {
+                r.voice
+                    .iter()
+                    .map(|v| VoiceMember {
+                        name: v.user.name.clone().into(),
+                        tint: tint(v.user.id),
+                        muted: v.muted,
+                        deafened: v.deafened,
+                        speaking: speaking(v.user.id),
+                        me: Some(v.user.id) == me_id,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let needle = self.search.trim().to_lowercase();
         let mut msgs: Vec<Msg> = vec![];
         let mut last: Option<(i64, i64)> = None;
         let mut last_day: Option<i64> = None;
         let today = local_day(now());
         if let Some(list) = self.selected.and_then(|r| self.messages.get(&r)) {
-            for m in list {
+            for m in list.iter().filter(|m| needle.is_empty() || m.text.to_lowercase().contains(&needle) || m.author.name.to_lowercase().contains(&needle)) {
                 let d = local_day(m.at);
                 let day = if last_day != Some(d) { words::day(lang, today - d, &date(m.at)) } else { String::new() };
                 last_day = Some(d);
@@ -682,8 +846,33 @@ impl App {
         let chat_title = self.selected.map(room_name).unwrap_or_default();
         let voice_room = self.voice_room.map(room_name).unwrap_or_default();
         let (me_name, me_tint) = self.me.as_ref().map(|u| (u.name.clone(), tint(u.id))).unwrap_or_default();
+        let default = words::system_default(lang);
+        let list = |names: &[String], chosen: &str| -> (Vec<SharedString>, i32) {
+            let mut items = vec![SharedString::from(default.as_str())];
+            items.extend(names.iter().map(|n| SharedString::from(n.as_str())));
+            // a chosen device that is gone still shows, so it can be changed
+            let mut index = names.iter().position(|n| n == chosen).map(|i| i as i32 + 1).unwrap_or(0);
+            if !chosen.is_empty() && index == 0 {
+                items.push(chosen.into());
+                index = items.len() as i32 - 1;
+            }
+            (items, index)
+        };
+        let (inputs, input_index) = list(&self.inputs, &self.input);
+        let (outputs, output_index) = list(&self.outputs, &self.output);
         let v = View {
-            strings: words::strings(lang),
+            strings,
+            groups,
+            tiles,
+            view_voice: self.view_voice,
+            selected_room: self.selected.unwrap_or(-1) as i32,
+            call_room: self.voice_room.unwrap_or(-1) as i32,
+            here: self.voice_room.is_some() && self.voice_room == self.selected,
+            inputs,
+            outputs,
+            input_index,
+            output_index,
+            mic_testing: self.mic_testing,
             lang: lang.index(),
             rtl: lang.rtl(),
             stage: self.stage,
@@ -734,6 +923,27 @@ fn release_pointer(ui: &AppWindow) {
     });
 }
 
+/// Where the mouse is now, in the window's own pixels (Windows)
+#[cfg(target_os = "windows")]
+fn cursor_in(w: &slint::winit_030::winit::window::Window) -> Option<(f32, f32)> {
+    use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetCursorPos(p: *mut Point) -> i32;
+        fn ScreenToClient(hwnd: isize, p: *mut Point) -> i32;
+    }
+    let RawWindowHandle::Win32(h) = w.window_handle().ok()?.as_raw() else { return None };
+    let mut p = Point { x: 0, y: 0 };
+    // SAFETY: plain Win32 calls on our own window with a valid out pointer
+    let ok = unsafe { GetCursorPos(&mut p) != 0 && ScreenToClient(h.hwnd.get(), &mut p) != 0 };
+    ok.then_some((p.x as f32, p.y as f32))
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -761,12 +971,24 @@ struct RoomData {
     name: SharedString,
     selected: bool,
     mine: bool,
+    unread: bool,
     members: Vec<VoiceMember>,
 }
 
 /// What the window shows (built on the app's thread, applied on the UI's)
 struct View {
     strings: Strings,
+    groups: Vec<(String, Vec<PersonRow>)>,
+    tiles: Vec<VoiceMember>,
+    view_voice: bool,
+    selected_room: i32,
+    call_room: i32,
+    here: bool,
+    inputs: Vec<SharedString>,
+    outputs: Vec<SharedString>,
+    input_index: i32,
+    output_index: i32,
+    mic_testing: bool,
     lang: i32,
     rtl: bool,
     stage: i32,
@@ -813,7 +1035,7 @@ impl View {
         let rooms: Vec<RoomRow> = self
             .rooms
             .into_iter()
-            .map(|r| RoomRow { id: r.id, name: r.name, selected: r.selected, mine: r.mine, members: ModelRc::new(VecModel::from(r.members)) })
+            .map(|r| RoomRow { id: r.id, name: r.name, selected: r.selected, mine: r.mine, unread: r.unread, members: ModelRc::new(VecModel::from(r.members)) })
             .collect();
         g.set_rooms(ModelRc::new(VecModel::from(rooms)));
         g.set_messages(ModelRc::new(VecModel::from(self.msgs)));
@@ -839,6 +1061,19 @@ impl View {
             g.set_speaker_volume(speaker);
         }
         g.set_own_level(self.own_level.into());
+        let groups: Vec<PeopleGroup> =
+            self.groups.into_iter().map(|(title, people)| PeopleGroup { title: title.into(), people: ModelRc::new(VecModel::from(people)) }).collect();
+        g.set_people_groups(ModelRc::new(VecModel::from(groups)));
+        g.set_tiles(ModelRc::new(VecModel::from(self.tiles)));
+        g.set_view_voice(self.view_voice);
+        g.set_selected_room(self.selected_room);
+        g.set_call_room(self.call_room);
+        g.set_here(self.here);
+        g.set_inputs(ModelRc::new(VecModel::from(self.inputs)));
+        g.set_outputs(ModelRc::new(VecModel::from(self.outputs)));
+        g.set_input_index(self.input_index);
+        g.set_output_index(self.output_index);
+        g.set_mic_testing(self.mic_testing);
     }
 }
 
@@ -920,6 +1155,20 @@ fn main() -> anyhow::Result<()> {
         g.on_set_mic(move |v| drop(t.send(Cmd::SetMic(v))));
         let t = tx.clone();
         g.on_set_speaker(move |v| drop(t.send(Cmd::SetSpeaker(v))));
+        let t = tx.clone();
+        g.on_open_voice(move |r| drop(t.send(Cmd::OpenVoice(r as i64))));
+        let t = tx.clone();
+        g.on_search(move |s| drop(t.send(Cmd::Search(s.to_string()))));
+        let t = tx.clone();
+        g.on_set_input(move |i| drop(t.send(Cmd::SetInput(i))));
+        let t = tx.clone();
+        g.on_set_output(move |i| drop(t.send(Cmd::SetOutput(i))));
+        let t = tx.clone();
+        g.on_mic_test(move || drop(t.send(Cmd::MicTest)));
+        let t = tx.clone();
+        g.on_test_sound(move || drop(t.send(Cmd::TestSound)));
+        let t = tx.clone();
+        g.on_settings_toggled(move |open| drop(t.send(Cmd::SettingsOpen(open))));
     }
 
     // our own top strip: move, minimize, maximize, close, and the edges
@@ -989,7 +1238,10 @@ fn main() -> anyhow::Result<()> {
         use slint::winit_030::winit::event::{ElementState, MouseButton, WindowEvent};
         use slint::winit_030::winit::platform::scancode::PhysicalKeyExtScancode;
         use slint::winit_030::{EventResult, WinitWindowAccessor};
-        ui.window().on_winit_window_event(move |_, event| {
+        ui.window().on_winit_window_event(move |window, event| {
+            // a press where the window last saw the mouse is not always where
+            // it is: some tools (remote control, overlays) move the cursor
+            // without telling the window. Read the real place first.
             match event {
                 WindowEvent::KeyboardInput { event, .. } => {
                     if let Some(input) = event.physical_key.to_scancode().and_then(zrzur_hotkey::key_from_scancode) {
@@ -1009,6 +1261,29 @@ fn main() -> anyhow::Result<()> {
                 }
                 _ => {}
             }
+            // a press or release: at the real place of the mouse (some tools
+            // move the cursor without telling the window, and the press
+            // would land where it last was)
+            if let WindowEvent::MouseInput { state, button, .. } = event {
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let b = match button {
+                    MouseButton::Left => Some(B::Left),
+                    MouseButton::Right => Some(B::Right),
+                    MouseButton::Middle => Some(B::Middle),
+                    _ => None,
+                };
+                if let (Some(button), Some(at)) = (b, window.with_winit_window(cursor_in).flatten()) {
+                    let scale = window.scale_factor();
+                    let position = slint::LogicalPosition::new(at.0 / scale, at.1 / scale);
+                    window.dispatch_event(E::PointerMoved { position });
+                    window.dispatch_event(if *state == ElementState::Pressed {
+                        E::PointerPressed { position, button }
+                    } else {
+                        E::PointerReleased { position, button }
+                    });
+                    return EventResult::PreventDefault;
+                }
+            }
             EventResult::Propagate
         });
     }
@@ -1019,6 +1294,25 @@ fn main() -> anyhow::Result<()> {
     // (apply_settings)
     shared.set_processing(true, true, false);
     shared.rnnoise.store(true, Ordering::Relaxed);
+
+    // the settings' level meter: the microphone's level, 20 times a second,
+    // only while the settings are open
+    let meter = slint::Timer::default();
+    {
+        let (w, shared) = (ui.as_weak(), shared.clone());
+        meter.start(slint::TimerMode::Repeated, Duration::from_millis(50), move || {
+            if let Some(ui) = w.upgrade() {
+                let g = ui.global::<Cafe>();
+                if g.get_settings_open() {
+                    let rms = shared.level();
+                    let db = if rms > 0.0 { 20.0 * rms.log10() } else { -100.0 };
+                    g.set_mic_level(((db + 60.0) / 60.0).clamp(0.0, 1.0));
+                } else if g.get_mic_level() != 0.0 {
+                    g.set_mic_level(0.0);
+                }
+            }
+        });
+    }
 
     let mut app = App {
         ui: ui.as_weak(),
@@ -1055,6 +1349,15 @@ fn main() -> anyhow::Result<()> {
         ptt_combo: Arc::default(),
         own_level: None,
         volumes_dirty: true,
+        view_voice: false,
+        unread: HashSet::new(),
+        search: String::new(),
+        input: String::new(),
+        output: String::new(),
+        inputs: vec![],
+        outputs: vec![],
+        mic_test: None,
+        mic_testing: false,
     };
     app.settings.lang = app.lang.code().to_string();
     app.apply_settings();

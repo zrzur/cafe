@@ -151,6 +151,14 @@ impl Call {
         // two connections (send / receive), as the web app: on one shared
         // connection, other people's stereo Opus clashes with ours
         options.single_peer_connection = false;
+        // the café's network only: the voice server would hand out public
+        // STUN servers (Google, Twilio) to learn our address from the
+        // internet. Name the box itself instead, so nothing leaves the café.
+        options.rtc_config.ice_servers = vec![livekit::webrtc::peer_connection_factory::IceServer {
+            urls: vec![format!("stun:{}", url.trim_start_matches("ws://").trim_end_matches('/'))],
+            username: String::new(),
+            password: String::new(),
+        }];
 
         // join first, then add the microphone only if this room lets you
         // speak: in a listen-only room (no Speak, server mute, the audience
@@ -255,7 +263,8 @@ impl Call {
                             shared.remove_call_peer(tag, &id);
                         }
                         RoomEvent::ActiveSpeakersChanged { speakers } => {
-                            let ids = speakers.iter().map(|p| p.identity().as_str().to_string()).collect();
+                            let ids: Vec<String> = speakers.iter().map(|p| p.identity().as_str().to_string()).collect();
+                            log::debug!("speaking: {ids:?}");
                             let _ = events.send(CallEvent::Speakers(ids));
                         }
                         // a moderator changed what you may do (server mute,

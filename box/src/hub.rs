@@ -19,11 +19,34 @@ pub struct Conn {
     pub voice: Option<i64>,
     pub muted: bool,
     pub deafened: bool,
+    /// When this PC signed in (unix seconds; 0 while not signed in)
+    pub since: i64,
+}
+
+/// One line of the owner screen's activity list
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Activity {
+    pub at: i64,
+    /// signin, signup, signout, left, voice_join, voice_leave, kicked,
+    /// banned, muted, unmuted, announce, deleted, cleared, pin
+    pub kind: String,
+    pub name: String,
+    pub pc: String,
+    pub detail: String,
+}
+
+/// Lines kept in the activity list
+const ACTIVITY: usize = 300;
+
+pub fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 /// Wrong PINs per name: five, then a minute's wait
 const TRIES: u32 = 5;
 const WAIT: Duration = Duration::from_secs(60);
+/// How long a player who dropped off the box keeps their place in voice
+const GRACE: Duration = Duration::from_secs(20);
 
 pub struct State {
     pub db: Db,
@@ -36,6 +59,8 @@ pub struct State {
     pub voice: voice::Server,
     /// The link with a Zrzur server (off until the owner sets it up)
     pub link: crate::zrzur::Link,
+    /// What happened lately, newest last (for the owner)
+    pub activity: std::collections::VecDeque<Activity>,
 }
 
 #[derive(Clone)]
@@ -43,6 +68,7 @@ pub struct Hub(pub Arc<Mutex<State>>);
 
 impl Hub {
     pub fn new(db: Db, cafe: String, voice: voice::Server) -> Self {
+        let activity = db.activity(ACTIVITY as i64).unwrap_or_default().into();
         Hub(Arc::new(Mutex::new(State {
             db,
             cafe,
@@ -52,6 +78,7 @@ impl Hub {
             owner_muted: HashSet::new(),
             voice,
             link: crate::zrzur::Link::default(),
+            activity,
         })))
     }
 
@@ -59,17 +86,31 @@ impl Hub {
         let mut s = self.0.lock().await;
         let id = s.next;
         s.next += 1;
-        s.conns.insert(id, Conn { tx, pc: String::new(), user: None, session: None, voice: None, muted: false, deafened: false });
+        s.conns.insert(id, Conn { tx, pc: String::new(), user: None, session: None, voice: None, muted: false, deafened: false, since: 0 });
         id
     }
 
     pub async fn disconnect(&self, id: u64) {
         let mut s = self.0.lock().await;
         if let Some(c) = s.conns.remove(&id) {
-            if c.user.is_some() {
+            if let Some(u) = &c.user {
+                s.log("left", &u.name, &c.pc, "");
                 s.send_people();
-                if c.voice.is_some() {
+                if let Some(room) = c.voice {
                     s.send_rooms();
+                    // Gone from the box but maybe still in the voice server,
+                    // hearing the room unseen: take them out of it, unless
+                    // they are back by then (a short network drop: the app
+                    // comes back by itself and rejoins).
+                    let (hub, user) = (self.0.clone(), u.id);
+                    tokio::spawn(async move {
+                        tokio::time::sleep(GRACE).await;
+                        let s = hub.lock().await;
+                        let back = s.conns.values().any(|c| c.user.as_ref().is_some_and(|x| x.id == user) && c.voice == Some(room));
+                        if !back {
+                            let _ = s.voice.remove(room, user).await;
+                        }
+                    });
                 }
             }
         }
@@ -85,6 +126,26 @@ impl Hub {
 }
 
 impl State {
+    /// Note something for the owner's activity list
+    pub fn log(&mut self, kind: &'static str, name: &str, pc: &str, detail: &str) {
+        if self.activity.len() >= ACTIVITY {
+            self.activity.pop_front();
+        }
+        let a = Activity { at: unix_now(), kind: kind.to_string(), name: name.to_string(), pc: pc.to_string(), detail: detail.to_string() };
+        if let Err(e) = self.db.add_activity(&a, 1000) {
+            log::warn!("activity not kept: {e:#}");
+        }
+        self.activity.push_back(a);
+    }
+
+    fn pc_of(&self, id: u64) -> String {
+        self.conns.get(&id).map(|c| c.pc.clone()).unwrap_or_default()
+    }
+
+    pub fn room_name(&self, room: i64) -> String {
+        self.db.rooms().unwrap_or_default().into_iter().find(|(r, _)| *r == room).map(|(_, n)| n).unwrap_or_default()
+    }
+
     pub fn send(&self, id: u64, m: ToPlayer) {
         if let Some(c) = self.conns.get(&id) {
             let _ = c.tx.send(m);
@@ -136,7 +197,7 @@ impl State {
     }
 
     /// Sign this connection in as `user`; the same account on another PC is signed out
-    fn sign_in(&mut self, id: u64, user: User, session: String) -> Option<ToPlayer> {
+    fn sign_in(&mut self, id: u64, user: User, session: String, kind: &'static str) -> Option<ToPlayer> {
         let others: Vec<u64> = self.conns.iter().filter(|(k, c)| **k != id && c.user.as_ref().map(|u| u.id) == Some(user.id)).map(|(k, _)| *k).collect();
         for k in others {
             self.send(k, ToPlayer::SignedOut { reason: Problem::ElsewhereSignedIn });
@@ -147,8 +208,17 @@ impl State {
             }
         }
         let c = self.conns.get_mut(&id)?;
+        let back = c.user.as_ref().map(|u| u.id) == Some(user.id);
         c.user = Some(user.clone());
         c.session = Some(session.clone());
+        if !back {
+            c.since = unix_now();
+        }
+        let pc = c.pc.clone();
+        let _ = self.db.seen(user.id);
+        if !back && kind != "" {
+            self.log(kind, &user.name, &pc, "");
+        }
         let settings = self.db.settings(user.id).ok().flatten();
         let welcome = ToPlayer::Welcome { me: user, session, settings };
         self.send(id, welcome);
@@ -195,7 +265,7 @@ impl State {
             ToBox::Register { name, pin } => match self.db.register(&name, &pin) {
                 Ok(Ok(user)) => {
                     let session = self.db.new_session(user.id).ok()?;
-                    self.sign_in(id, user, session)
+                    self.sign_in(id, user, session, "signup")
                 }
                 Ok(Err(p)) => problem(p),
                 Err(e) => {
@@ -211,7 +281,7 @@ impl State {
                     Ok(Ok(user)) => {
                         self.tries.remove(&name.trim().to_lowercase());
                         let session = self.db.new_session(user.id).ok()?;
-                        self.sign_in(id, user, session)
+                        self.sign_in(id, user, session, "signin")
                     }
                     Ok(Err(p)) => {
                         if p == Problem::WrongNameOrPin {
@@ -226,15 +296,19 @@ impl State {
                 }
             }
             ToBox::Resume { session } => match self.db.session(&session) {
-                Ok(Some(user)) => self.sign_in(id, user, session),
+                Ok(Some(user)) => self.sign_in(id, user, session, "signin"),
                 _ => problem(Problem::SessionOver),
             },
             ToBox::SignOut => {
-                let (session, was_voice) = {
+                let (session, was_voice, who) = {
                     let c = self.conns.get_mut(&id)?;
-                    c.user = None;
-                    (c.session.take(), c.voice.take().is_some())
+                    c.since = 0;
+                    (c.session.take(), c.voice.take().is_some(), c.user.take())
                 };
+                if let Some(u) = who {
+                    let pc = self.pc_of(id);
+                    self.log("signout", &u.name, &pc, "");
+                }
                 if let Some(s) = session {
                     let _ = self.db.end_session(&s);
                 }
@@ -291,8 +365,10 @@ impl State {
                 }
                 let may_speak = !self.owner_muted.contains(&user.id);
                 let token = voice::player_token(self.voice.keys(), room, user.id, &user.name, may_speak);
-                if let Some(c) = self.conns.get_mut(&id) {
-                    c.voice = Some(room);
+                let was = self.conns.get_mut(&id).and_then(|c| c.voice.replace(room));
+                if was != Some(room) {
+                    let (pc, rn) = (self.pc_of(id), self.room_name(room));
+                    self.log("voice_join", &user.name, &pc, &rn);
                 }
                 self.send(id, ToPlayer::Voice { room, port: voice::VOICE_PORT, token });
                 self.send_rooms();
@@ -300,7 +376,10 @@ impl State {
             }
             ToBox::LeaveVoice => {
                 let c = self.conns.get_mut(&id)?;
-                if c.voice.take().is_some() {
+                if let Some(room) = c.voice.take() {
+                    let name = c.user.as_ref().map(|u| u.name.clone()).unwrap_or_default();
+                    let (pc, rn) = (self.pc_of(id), self.room_name(room));
+                    self.log("voice_leave", &name, &pc, &rn);
                     self.send(id, ToPlayer::VoiceLeft);
                     self.send_rooms();
                 }

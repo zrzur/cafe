@@ -1,12 +1,12 @@
-//! The owner screen: a page in the browser of the box's own PC
-//! (`http://127.0.0.1:47802`), never reachable from the café's network.
+﻿//! The owner screen: a page in the browser of the box's own PC
+//! (`http://127.0.0.1:47802`), never reachable from the cafÃ©'s network.
 //!
 //! Its actions need the owner key that only the page itself carries (a
 //! custom header, so another website open on that PC cannot send them), and
 //! the request must name this PC as its host (no DNS-rebinding tricks).
 
 use crate::hub::Hub;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -50,6 +50,8 @@ pub fn routes(owner: Owner) -> Router {
         .route("/api/users/{id}", delete(delete_user))
         .route("/api/zrzur", get(zrzur_state).post(zrzur_set))
         .route("/api/rooms/{id}/link", post(link_room))
+        .route("/api/rooms/{id}/messages", get(room_messages).delete(clear_room))
+        .route("/api/messages/{id}", delete(delete_message))
         .with_state(owner)
 }
 
@@ -98,7 +100,13 @@ async fn page(State(o): State<Owner>, h: HeaderMap) -> Response {
         .into_response()
 }
 
-async fn state(State(o): State<Owner>, h: HeaderMap) -> Response {
+#[derive(Deserialize)]
+struct Since {
+    /// the owner's local midnight (unix seconds), for "today"
+    today: Option<i64>,
+}
+
+async fn state(State(o): State<Owner>, h: HeaderMap, Query(q): Query<Since>) -> Response {
     if let Err(r) = allowed(&o, &h) {
         return r;
     }
@@ -107,31 +115,106 @@ async fn state(State(o): State<Owner>, h: HeaderMap) -> Response {
     let pcs: Vec<_> = s
         .conns
         .values()
+        .filter(|c| !c.pc.is_empty())
         .map(|c| {
+            let owner_muted = c.user.as_ref().is_some_and(|u| s.owner_muted.contains(&u.id));
             json!({
                 "pc": c.pc,
                 "user": c.user,
+                "since": c.since,
                 "voice": c.voice,
-                "muted": c.muted,
+                "muted": c.muted || owner_muted,
                 "deafened": c.deafened,
+                "owner_muted": owner_muted,
             })
         })
         .collect();
+    let online: std::collections::HashMap<i64, String> =
+        s.conns.values().filter_map(|c| c.user.as_ref().map(|u| (u.id, c.pc.clone()))).collect();
     let users: Vec<_> = s
         .db
-        .users()
+        .accounts()
         .unwrap_or_default()
         .into_iter()
-        .map(|(u, banned)| json!({ "id": u.id, "name": u.name, "banned": banned, "owner_muted": s.owner_muted.contains(&u.id) }))
+        .map(|a| {
+            let muted = s.owner_muted.contains(&a.id);
+            let pc = online.get(&a.id).cloned();
+            json!({ "id": a.id, "name": a.name, "banned": a.banned, "owner_muted": muted, "created": a.created,
+                    "last_seen": a.last_seen, "messages": a.messages, "pc": pc })
+        })
         .collect();
+    let counts: std::collections::HashMap<i64, i64> = s.db.message_counts().unwrap_or_default().into_iter().collect();
+    let links: std::collections::HashMap<i64, String> = s.db.links().unwrap_or_default().into_iter().collect();
+    let rooms: Vec<_> = s
+        .rooms_now()
+        .into_iter()
+        .map(|r| json!({ "id": r.id, "name": r.name, "voice": r.voice, "messages": counts.get(&r.id).copied().unwrap_or(0), "linked": links.contains_key(&r.id) }))
+        .collect();
+    let today = q.today.unwrap_or_else(|| crate::hub::unix_now() - 86400);
+    let in_voice = s.conns.values().filter(|c| c.user.is_some() && c.voice.is_some()).count();
+    let stats = json!({
+        "pcs": pcs.len(),
+        "online": online.len(),
+        "in_voice": in_voice,
+        "messages_today": s.db.messages_since(today).unwrap_or(0),
+        "accounts": users.len(),
+        "net_today": s.db.net_today().unwrap_or(0),
+        "link_on": s.link.status.lock().configured,
+    });
+    let activity: Vec<_> = s.activity.iter().rev().take(80).cloned().collect();
     Json(json!({
         "cafe": s.cafe,
         "voice_up": voice_up,
         "pcs": pcs,
-        "rooms": s.rooms_now(),
+        "rooms": rooms,
         "users": users,
+        "stats": stats,
+        "activity": activity,
     }))
     .into_response()
+}
+
+async fn room_messages(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Err(r) = allowed(&o, &h) {
+        return r;
+    }
+    let s = o.hub.0.lock().await;
+    Json(json!({ "messages": s.db.history(id).unwrap_or_default() })).into_response()
+}
+
+async fn delete_message(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Err(r) = allowed(&o, &h) {
+        return r;
+    }
+    let mut s = o.hub.0.lock().await;
+    match s.db.delete_message(id) {
+        Ok(Some(room)) => {
+            s.broadcast(&zrzur_cafe_proto::ToPlayer::Deleted { room, message: id });
+            s.log("deleted", "", "", "");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn clear_room(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Err(r) = allowed(&o, &h) {
+        return r;
+    }
+    let mut s = o.hub.0.lock().await;
+    if !s.db.room_exists(id).unwrap_or(false) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let _ = s.db.clear_room(id);
+    s.broadcast(&zrzur_cafe_proto::ToPlayer::Cleared { room: id });
+    let name = s.db.rooms().unwrap_or_default().into_iter().find(|(r, _)| *r == id).map(|(_, n)| n).unwrap_or_default();
+    s.log("cleared", "", "", &name);
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// The account's name, for the activity list
+fn name_of(s: &crate::hub::State, id: i64) -> String {
+    s.db.user(id).ok().flatten().map(|(u, _)| u.name).unwrap_or_default()
 }
 
 #[derive(Deserialize)]
@@ -147,7 +230,11 @@ async fn announce(State(o): State<Owner>, h: HeaderMap, Json(a): Json<Announce>)
     if a.text.trim().is_empty() {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let n = o.hub.0.lock().await.announce(&a.text, a.pc.as_deref().filter(|p| !p.is_empty()));
+    let mut s = o.hub.0.lock().await;
+    let pc = a.pc.as_deref().filter(|p| !p.is_empty());
+    let n = s.announce(&a.text, pc);
+    let text: String = a.text.trim().chars().take(120).collect();
+    s.log("announce", "", pc.unwrap_or(""), &text);
     Json(json!({ "reached": n })).into_response()
 }
 
@@ -171,6 +258,8 @@ async fn rename_cafe(State(o): State<Owner>, h: HeaderMap, Json(n): Json<Name>) 
     let mut s = o.hub.0.lock().await;
     s.cafe = n.name.trim().to_string();
     let _ = s.db.set_setting("cafe", &s.cafe);
+    let name = s.cafe.clone();
+    s.log("cafe_renamed", "", "", &name);
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -181,9 +270,10 @@ async fn add_room(State(o): State<Owner>, h: HeaderMap, Json(n): Json<Name>) -> 
     if !good_name(&n.name) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let s = o.hub.0.lock().await;
+    let mut s = o.hub.0.lock().await;
     let _ = s.db.add_room(&n.name);
     s.send_rooms();
+    s.log("room_added", "", "", n.name.trim());
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -194,9 +284,11 @@ async fn rename_room(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>, 
     if !good_name(&n.name) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let s = o.hub.0.lock().await;
+    let mut s = o.hub.0.lock().await;
+    let old = s.room_name(id);
     let _ = s.db.rename_room(id, &n.name);
     s.send_rooms();
+    s.log("room_renamed", &old, "", n.name.trim());
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -213,8 +305,10 @@ async fn delete_room(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>) 
         }
         s.send(k, zrzur_cafe_proto::ToPlayer::VoiceLeft);
     }
+    let old = s.room_name(id);
     let _ = s.db.delete_room(id);
     s.send_rooms();
+    s.log("room_deleted", "", "", &old);
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -234,6 +328,8 @@ async fn mute(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>, Json(f)
         } else {
             s.owner_muted.remove(&id);
         }
+        let name = name_of(&s, id);
+        s.log(if f.on { "muted" } else { "unmuted" }, &name, "", "");
         s.send_rooms();
         s.voice_room_of(id)
     };
@@ -258,6 +354,11 @@ async fn kick(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>) -> Resp
     if let Err(r) = allowed(&o, &h) {
         return r;
     }
+    {
+        let mut s = o.hub.0.lock().await;
+        let name = name_of(&s, id);
+        s.log("kicked", &name, "", "");
+    }
     take_out(&o, id, Problem::Removed).await;
     StatusCode::NO_CONTENT.into_response()
 }
@@ -266,7 +367,12 @@ async fn ban(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>, Json(f):
     if let Err(r) = allowed(&o, &h) {
         return r;
     }
-    let _ = o.hub.0.lock().await.db.set_banned(id, f.on);
+    {
+        let mut s = o.hub.0.lock().await;
+        let _ = s.db.set_banned(id, f.on);
+        let name = name_of(&s, id);
+        s.log(if f.on { "banned" } else { "unbanned" }, &name, "", "");
+    }
     if f.on {
         take_out(&o, id, Problem::Banned).await;
     }
@@ -285,6 +391,11 @@ async fn reset_pin(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>, Js
     let r = o.hub.0.lock().await.db.reset_pin(id, &p.pin);
     match r {
         Ok(Ok(())) => {
+            {
+                let mut s = o.hub.0.lock().await;
+                let name = name_of(&s, id);
+                s.log("pin", &name, "", "");
+            }
             take_out(&o, id, Problem::SessionOver).await;
             StatusCode::NO_CONTENT.into_response()
         }
@@ -296,9 +407,12 @@ async fn delete_user(State(o): State<Owner>, h: HeaderMap, Path(id): Path<i64>) 
     if let Err(r) = allowed(&o, &h) {
         return r;
     }
+    let name = name_of(&*o.hub.0.lock().await, id);
     take_out(&o, id, Problem::Removed).await;
-    let _ = o.hub.0.lock().await.db.delete_user(id);
-    o.hub.0.lock().await.send_rooms();
+    let mut s = o.hub.0.lock().await;
+    let _ = s.db.delete_user(id);
+    s.send_rooms();
+    s.log("account_deleted", &name, "", "");
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -311,7 +425,7 @@ async fn zrzur_state(State(o): State<Owner>, h: HeaderMap) -> Response {
     let s = o.hub.0.lock().await;
     let token = s.db.setting("zrzur_token").ok().flatten().unwrap_or_default();
     // the token itself never leaves the box again: its last letters only
-    let hint: String = if token.is_empty() { String::new() } else { format!("…{}", token.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<String>()) };
+    let hint: String = if token.is_empty() { String::new() } else { format!("â€¦{}", token.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<String>()) };
     let links: Vec<_> = s.db.links().unwrap_or_default().into_iter().map(|(room, channel)| json!({ "room": room, "channel": channel })).collect();
     let status = s.link.status.lock().clone();
     Json(json!({

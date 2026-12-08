@@ -101,6 +101,10 @@ pub enum ToPlayer {
     People { people: Vec<Person> },
     Message { message: Message },
     History { room: i64, messages: Vec<Message> },
+    /// The owner removed a message
+    Deleted { room: i64, message: i64 },
+    /// The owner emptied a room's chat
+    Cleared { room: i64 },
     /// Connect to the box's voice server (`ws://<box>:<port>`) with this
     Voice { room: i64, port: u16, token: String },
     VoiceLeft,

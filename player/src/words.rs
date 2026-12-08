@@ -166,14 +166,47 @@ pub fn strings(l: Lang) -> Strings {
         maximize: p(["تكبير", "Maximize", "Maximieren", "Agrandir", "Maximizar", "Развернуть", "最大化"]),
         welcome: p(["أهلاً بك في", "Welcome to", "Willkommen im", "Bienvenue au", "Te damos la bienvenida a", "Добро пожаловать в", "欢迎来到"]),
         empty_room: p([
-            "هنا بداية الغرفة. اكتب، أو اضغط «انضم» لتتكلم مع من فيها.",
-            "This is the start of the room. Write, or press Join to talk with everyone in it.",
-            "Hier beginnt der Raum. Schreib etwas oder drück auf Beitreten, um mit allen zu sprechen.",
-            "C'est le début du salon. Écris, ou appuie sur Rejoindre pour parler avec tout le monde.",
-            "Aquí empieza la sala. Escribe o pulsa Unirse para hablar con todos.",
-            "Это начало комнаты. Пишите или нажмите «Войти», чтобы говорить со всеми.",
-            "这是房间的开头。可以打字，或点“加入”和大家语音。",
+            "هنا بداية الغرفة. اكتب لمن في المقهى، أو ادخل صوت الغرفة من «غرف الصوت».",
+            "This is the start of the room. Write to the café, or go into its voice under Voice rooms.",
+            "Hier beginnt der Raum. Schreib dem Café oder geh unter Sprachräume in seine Sprache.",
+            "C'est le début du salon. Écris au café, ou entre dans sa voix sous Salons vocaux.",
+            "Aquí empieza la sala. Escribe al café o entra en su voz en Salas de voz.",
+            "Это начало комнаты. Пишите всем в клубе или зайдите в её голос в «Голосовых комнатах».",
+            "这是房间的开头。给网吧里的人发消息，或在“语音房间”里进入它的语音。",
         ]),
+        text_rooms: p(["غرف الكتابة", "Text rooms", "Texträume", "Salons texte", "Salas de texto", "Текстовые комнаты", "文字房间"]),
+        voice_rooms: p(["غرف الصوت", "Voice rooms", "Sprachräume", "Salons vocaux", "Salas de voz", "Голосовые комнаты", "语音房间"]),
+        topic: p([
+            "دردشة المقهى، على شبكته فقط",
+            "The café's chat, on its own network only",
+            "Der Chat des Cafés, nur im eigenen Netz",
+            "Le chat du café, sur son réseau seulement",
+            "El chat del café, solo en su propia red",
+            "Чат клуба, только в его сети",
+            "网吧聊天，仅在网吧局域网内",
+        ]),
+        search: p(["بحث", "Search", "Suchen", "Rechercher", "Buscar", "Поиск", "搜索"]),
+        no_results: p(["لا رسائل تطابق البحث.", "No messages match.", "Keine passenden Nachrichten.", "Aucun message ne correspond.", "Ningún mensaje coincide.", "Ничего не найдено.", "没有匹配的消息。"]),
+        nobody_here: p(["لا أحد هنا بعد", "Nobody here yet", "Noch niemand da", "Personne pour l'instant", "Aún no hay nadie", "Пока никого нет", "还没有人"]),
+        here_now: p(["هنا الآن", "here now", "gerade da", "ici maintenant", "aquí ahora", "сейчас здесь", "人在这里"]),
+        room_chat: p(["دردشة الغرفة", "Room chat", "Raum-Chat", "Chat du salon", "Chat de la sala", "Чат комнаты", "房间聊天"]),
+        join_call: p(["انضم للمكالمة", "Join call", "Anruf beitreten", "Rejoindre l'appel", "Unirse a la llamada", "Присоединиться", "加入通话"]),
+        voice_audio: p(["الصوت والسماعة", "Voice & audio", "Sprache & Audio", "Voix et audio", "Voz y audio", "Голос и звук", "语音与音频"]),
+        devices: p(["الأجهزة", "Devices", "Geräte", "Appareils", "Dispositivos", "Устройства", "设备"]),
+        input_device: p(["المايك", "Microphone", "Mikrofon", "Micro", "Micrófono", "Микрофон", "麦克风"]),
+        output_device: p(["السماعة", "Speakers or headset", "Lautsprecher oder Headset", "Haut-parleurs ou casque", "Altavoces o auriculares", "Динамики или гарнитура", "扬声器或耳机"]),
+        mic_test: p(["جرّب المايك", "Check mic", "Mikro testen", "Tester le micro", "Probar el micro", "Проверить микрофон", "测试麦克风"]),
+        mic_test_stop: p(["أوقف التجربة", "Stop checking", "Test beenden", "Arrêter le test", "Parar la prueba", "Остановить", "停止测试"]),
+        mic_test_hint: p([
+            "تكلّم: تسمع نفسك كما يسمعك الآخرون، بعد كل التنقية.",
+            "Talk: you hear yourself as the others do, after all the cleaning.",
+            "Sprich: Du hörst dich so, wie die anderen dich hören, nach aller Filterung.",
+            "Parle : tu t'entends comme les autres t'entendent, après tout le nettoyage.",
+            "Habla: te oyes como te oyen los demás, después de toda la limpieza.",
+            "Говорите: вы слышите себя так, как вас слышат другие, после всей очистки.",
+            "说话：你会听到别人听到的自己，经过全部降噪之后。",
+        ]),
+        test_sound: p(["صوت تجربة", "Play test sound", "Testton abspielen", "Son de test", "Sonido de prueba", "Тестовый звук", "播放测试音"]),
     }
 }
 
@@ -235,6 +268,11 @@ pub fn cannot_reach(l: Lang, addr: &str) -> String {
         "无法连接主机 {}。",
     ];
     pick(l, w).replace("{}", addr)
+}
+
+/// "System default" at the top of the device lists
+pub fn system_default(l: Lang) -> String {
+    pick(l, ["افتراضي النظام", "System default", "Systemstandard", "Par défaut du système", "Predeterminado del sistema", "По умолчанию", "系统默认"])
 }
 
 pub fn voice_failed(l: Lang) -> String {

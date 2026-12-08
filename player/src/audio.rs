@@ -1304,8 +1304,36 @@ fn open_input(
             .map_err(|e| anyhow::anyhow!("microphone thread: {e}"))?;
     }
 
+    // Debug builds only, for testing the whole chain with no one talking:
+    // ZRZUR_CAFE_TEST_VOICE=<pitch in Hz> puts a voice-like sound (a buzz
+    // with syllables, two seconds on, two off) in place of the microphone.
+    let test_voice: Option<f32> = if cfg!(debug_assertions) {
+        std::env::var("ZRZUR_CAFE_TEST_VOICE").ok().and_then(|v| v.parse().ok())
+    } else {
+        None
+    };
+    let (channels, rate) = (config.channels as usize, config.sample_rate as f32);
+    let mut test_t = 0usize;
+    let mut test_buf: Vec<f32> = vec![];
+
     // never waits: a full queue drops the frame
     let mut handle = move |data: &[f32]| {
+        let data = match test_voice {
+            Some(pitch) => {
+                test_buf.clear();
+                for _ in 0..data.len() / channels.max(1) {
+                    let s = test_t as f32 / rate;
+                    test_t += 1;
+                    let on = (s % 4.0) < 2.0;
+                    let syllable = (0.5 - 0.5 * (s * 4.0 * std::f32::consts::TAU).cos()).powf(1.5);
+                    let buzz: f32 = (1..=6).map(|h| (s * pitch * h as f32 * std::f32::consts::TAU).sin() / h as f32).sum();
+                    let v = if on { buzz * syllable * 0.15 } else { 0.0 };
+                    test_buf.extend(std::iter::repeat_n(v, channels));
+                }
+                &test_buf[..]
+            }
+            None => data,
+        };
         framer.push(data, |frame| {
             let _ = raw_tx.try_send(frame);
         })

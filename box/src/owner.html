@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zrzur Café</title>
 <style>
-  /* Zrzur's own look ("Night Raspberry"), the same tokens as the player and the Zrzur app */
+  /* The café owner's panel, in the Zrzur app's own look ("Night Raspberry"):
+     the same surfaces, radii and measures as the app and the player */
   @font-face { font-family: "Plex Arabic"; font-weight: 400; src: url(/fonts/arabic-400.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
   @font-face { font-family: "Plex Arabic"; font-weight: 600; src: url(/fonts/arabic-600.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
   @font-face { font-family: "Plex Arabic"; font-weight: 700; src: url(/fonts/arabic-700.ttf); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; }
@@ -13,362 +14,821 @@
   @font-face { font-family: "Plex Arabic"; font-weight: 600; src: url(/fonts/latin-600.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
   @font-face { font-family: "Plex Arabic"; font-weight: 700; src: url(/fonts/latin-700.ttf); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
   :root {
-    --frame: #0A0B12; --bg: #0D0E17; --card: #11121C; --dock: #161826; --box: #191B2A; --selected: #1D1F31;
-    --line: #FFFFFF12; --line-strong: #FFFFFF24; --hover: #1A1C2B;
-    --ink: #F0F1F8; --sec: #A1A5B8; --muted: #9095AE;
-    --accent: #E0195F; --accent-hover: #EC2A6F; --accent-text: #FF7AA8;
-    --ok: #55DCC8; --warn: #F3B96B; --danger: #D92D2D; --danger-text: #F27488;
+    --frame: #0A0B12; --field: #0D0E17; --panel: #11121C; --dock: #161826; --box: #191B2A; --selected: #1D1F31;
+    --raised: #20233A; --raised-hover: #292D45;
+    --line: #A0AAFF14; --line-strong: #2E3249; --row-hover: #A0AAFF0D;
+    --heading: #F7F8FC; --ink: #F0F1F8; --sec: #A1A5B8; --muted: #9095AE;
+    --accent: #E0195F; --accent-hover: #C8155A; --accent-text: #FF7AA8; --accent-wash: #E0195F29;
+    --mint: #55DCC8; --mint-wash: #55DCC81F; --apricot: #F3B96B; --apricot-wash: #F3B96B1F;
+    --coral: #F27488; --coral-wash: #F2748824; --danger: #D92D2D; --danger-hover: #BF2424;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--frame); color: var(--ink);
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--frame); color: var(--ink); overflow: hidden;
     font: 14px/1.5 "Plex Arabic", "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 56px;
-    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); z-index: 1; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 700; }
-  .mark { width: 24px; height: 24px; flex: none; }
-  .grow { flex: 1; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; }
-  .pill { font-size: 12px; color: var(--ink); background: transparent; border: 1px solid var(--line-strong);
-    border-radius: 12px; height: 24px; padding: 0 10px; display: inline-flex; align-items: center; white-space: nowrap; }
-  main { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; padding: 12px; max-width: 1400px; margin: 0 auto; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
-  section h2 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
-  .col { display: flex; flex-direction: column; gap: 12px; }
-  .hall { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-  .pc { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--dock); }
-  .pc .name { font-weight: 600; font-size: 13px; color: var(--sec); }
-  .pc .who { color: var(--ink); font-weight: 600; font-size: 14px; min-height: 21px; }
-  .pc .where { color: var(--ok); font-size: 12px; }
-  .pc.free { background: var(--bg); }
-  .pc.free .who { color: var(--muted); font-weight: 400; }
-  .row { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; }
-  .row:hover { background: var(--hover); }
-  .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-  .sub { color: var(--muted); font-size: 12px; }
-  button { font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--box); border: 1px solid var(--line);
-    border-radius: 10px; height: 36px; padding: 0 14px; cursor: pointer; white-space: nowrap; }
-  .row button { height: 30px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; }
-  button:hover { background: var(--selected); border-color: var(--line-strong); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover { background: var(--accent-hover); }
-  button.danger { color: var(--danger-text); }
-  button.danger:hover { background: #D92D2D1F; border-color: #D92D2D66; }
-  button.on { color: var(--accent-text); border-color: #E0195F66; background: #E0195F1A; }
-  input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line-strong);
-    border-radius: 10px; height: 36px; padding: 0 12px; min-width: 0; }
-  input::placeholder { color: var(--muted); }
-  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px #E0195F33; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  summary { cursor: pointer; color: var(--sec); font-size: 13px; }
-  .form { display: flex; gap: 8px; flex-wrap: wrap; }
-  .form input { flex: 1; }
-  .empty { color: var(--muted); font-size: 13px; padding: 8px; }
-  .voice { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-  .voice span { font-size: 12px; background: var(--dock); border: 1px solid var(--line); border-radius: 12px; padding: 1px 8px; color: var(--sec); }
-  .toast { position: fixed; inset-inline-start: 20px; bottom: 20px; background: var(--box); border: 1px solid var(--line-strong);
-    border-radius: 12px; padding: 10px 14px; display: none; box-shadow: 0 12px 40px #0000008C; }
+  :lang(zh) body, body:lang(zh) { font-family: "Microsoft YaHei UI", "PingFang SC", "Plex Arabic", system-ui, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  svg.i.s { width: 16px; height: 16px; }
+  .app { display: grid; grid-template-columns: 260px 1fr; height: 100vh; }
+
+  /* ---- the side: café, pages, status (Zrzur's channel list) */
+  nav { background: var(--panel); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .brand { height: 120px; position: relative; overflow: hidden; display: flex; align-items: flex-end; padding: 14px 16px;
+    background: linear-gradient(160deg, #2A0F22 0%, #15101C 55%, #11121C 100%); }
+  .brand .big { position: absolute; inset-inline-start: 50%; top: 16px; transform: translateX(-50%); width: 62px; height: 62px; }
+  [dir=rtl] .brand .big { transform: translateX(50%); }
+  .brand .name { position: relative; font-weight: 600; font-size: 15px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .brand .tag { position: relative; font-size: 11px; color: var(--sec); }
+  .pages { padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; overflow: auto; flex: 1; }
+  .cat { font-size: 12px; font-weight: 600; color: var(--muted); padding: 12px 8px 4px; }
+  .page { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 6px; color: var(--sec);
+    font-size: 15px; font-weight: 500; text-decoration: none; position: relative; }
+  .page:hover { background: var(--row-hover); color: var(--ink); }
+  .page.on { background: var(--selected); color: var(--ink); font-weight: 600; }
+  .page.on::before { content: ""; position: absolute; inset-inline-start: 0; top: 10px; width: 3px; height: 16px; border-radius: 2px; background: var(--accent); }
+  .page .count { margin-inline-start: auto; font-size: 11px; font-weight: 600; color: var(--sec); background: #23253A; border: 1px solid var(--line);
+    border-radius: 6px; height: 18px; min-width: 22px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; }
+  .foot { margin: 8px; padding: 10px 12px; border-radius: 12px; background: var(--dock); border: 1px solid #F0F1F817; display: flex; flex-direction: column; gap: 8px; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .bars i { display: block; width: 3px; border-radius: 1px; background: currentColor; }
+  .foot select { width: 100%; }
+
+  /* ---- the page */
+  main { overflow: auto; min-width: 0; background: var(--panel); }
+  .top { position: sticky; top: 0; z-index: 2; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 20px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--heading); white-space: nowrap; }
+  .top .sep { width: 1px; height: 20px; background: var(--line-strong); }
+  .top .sub { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .content { padding: 20px; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: 1.4fr 1fr; }
+  @media (max-width: 1100px) { .g2 { grid-template-columns: 1fr; } }
+  .card { background: var(--box); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  .card h2 { margin: 0 0 12px; font-size: 12px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .card h2 .more { margin-inline-start: auto; color: var(--accent-text); text-decoration: none; font-weight: 600; }
+  .card h2 .more:hover { text-decoration: underline; }
+
+  /* numbers */
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  @media (max-width: 1350px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+  .stat { background: var(--box); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; }
+  .stat .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .stat .v { unicode-bidi: plaintext; font-size: 22px; font-weight: 700; color: var(--heading); line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat .l { font-size: 12.5px; color: var(--sec); }
+  .t-accent { background: var(--accent-wash); color: var(--accent-text); }
+  .t-mint { background: var(--mint-wash); color: var(--mint); }
+  .t-apricot { background: var(--apricot-wash); color: var(--apricot); }
+  .t-coral { background: var(--coral-wash); color: var(--coral); }
+  .t-plain { background: var(--raised); color: var(--sec); }
+
+  /* people */
+  .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; position: relative; }
+  .av svg { width: 70%; height: 70%; }
+  .av.l { width: 40px; height: 40px; }
+  .av.s { width: 24px; height: 24px; }
+  .av .on { position: absolute; inset-inline-end: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--mint); border: 2.5px solid var(--box); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; min-height: 44px; }
+  .row:hover { background: var(--row-hover); }
+  .row .who { flex: 1; min-width: 0; }
+  .row .n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .d { font-size: 12px; color: var(--sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { display: inline-flex; gap: 4px; color: var(--coral); }
+
+  /* the hall: one card per PC */
+  .hall { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .pc { background: var(--dock); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .pc.free { background: var(--field); }
+  .pc .head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .pc .head .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+  .pc .head .lamp.on { background: var(--mint); box-shadow: 0 0 0 3px var(--mint-wash); }
+  .pc .head .time { margin-inline-start: auto; font-weight: 400; }
+  .pc .body { display: flex; gap: 10px; align-items: center; min-height: 40px; }
+  .pc .where { font-size: 12px; color: var(--mint); display: flex; gap: 4px; align-items: center; }
+  .pc .where.no { color: var(--muted); }
+  .pc .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* voice rooms on the overview */
+  .vroom { padding: 8px; border-radius: 8px; }
+  .vroom .t { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); }
+  .vroom .t svg { color: var(--mint); }
+  .vroom .people { display: flex; flex-direction: column; gap: 2px; padding-inline-start: 28px; margin-top: 4px; }
+  .vroom .p { display: flex; align-items: center; gap: 8px; height: 30px; color: var(--sec); }
+
+  /* controls */
+  .btn { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--ink);
+    font-size: 13.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { background: var(--raised-hover); }
+  .btn.sm { height: 30px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.danger { color: var(--coral); }
+  .btn.danger:hover { background: var(--coral-wash); border-color: #F2748866; }
+  .btn.solid-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn.solid-danger:hover { background: var(--danger-hover); }
+  .btn.on { color: var(--accent-text); border-color: #E0195F66; background: #E0195F1A; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--sec); }
+  .btn.ghost:hover { background: var(--row-hover); color: var(--ink); }
+  .btn.icon { width: 32px; padding: 0; justify-content: center; }
+  .btn:focus-visible, .page:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input, select, textarea { background: var(--field); border: 1px solid #A0AAFF17; border-radius: 10px; height: 40px; padding: 0 12px; min-width: 0; color: var(--ink); }
+  textarea { height: auto; padding: 10px 12px; resize: vertical; min-height: 84px; }
+  input:hover, select:hover, textarea:hover { border-color: #A0AAFF29; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  input::placeholder, textarea::placeholder { color: var(--muted); }
+  .form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .form > input, .form > textarea { flex: 1; }
+  label.f { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--sec); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line-strong); background: transparent; color: var(--sec);
+    font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .chip:hover { color: var(--ink); background: var(--row-hover); }
+  .chip.on { background: var(--selected); color: var(--ink); border-color: #E0195F66; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--line-strong); color: var(--sec); white-space: nowrap; }
+  .pill.mint { color: var(--mint); border-color: #55DCC855; background: var(--mint-wash); }
+  .pill.coral { color: var(--coral); border-color: #F2748855; background: var(--coral-wash); }
+  .pill.apricot { color: var(--apricot); border-color: #F3B96B55; background: var(--apricot-wash); }
+  .pill.accent { color: var(--accent-text); border-color: #E0195F55; background: var(--accent-wash); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 24px 8px; text-align: center; }
+  .empty svg { display: block; margin: 0 auto 8px; width: 32px; height: 32px; color: var(--line-strong); }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+
+  /* tables (accounts) */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: start; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: var(--row-hover); }
+  td.num { font-variant-numeric: tabular-nums; color: var(--sec); }
+  td.acts { white-space: nowrap; text-align: end; }
+  td.acts .btn { margin-inline-start: 4px; }
+
+  /* rooms and their chat */
+  .rooms { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .rooms { grid-template-columns: 1fr; } }
+  .room { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; cursor: pointer; position: relative; min-height: 48px; }
+  .room:hover { background: var(--row-hover); }
+  .room.on { background: var(--selected); }
+  .room.on::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; margin-top: -8px; width: 3px; height: 16px; border-radius: 2px; background: var(--accent); }
+  .room .n { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room .d { font-size: 12px; color: var(--sec); }
+  .msgs { display: flex; flex-direction: column; max-height: calc(100vh - 290px); overflow: auto; margin: 0 -16px; }
+  .msg { display: flex; gap: 12px; padding: 6px 16px; position: relative; }
+  .msg:hover { background: #A9B0E80D; }
+  .msg .body { flex: 1; min-width: 0; }
+  .msg .meta { display: flex; gap: 8px; align-items: baseline; }
+  .msg .a { font-weight: 500; font-size: 14px; }
+  .msg .tm { font-size: 12px; color: var(--muted); }
+  .msg .tx { font-size: 15px; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: left; }
+  [dir=rtl] .msg .tx { text-align: right; }
+  .msg .del { position: absolute; inset-inline-end: 12px; top: 6px; opacity: 0; }
+  .msg:hover .del, .msg .del:focus-visible { opacity: 1; }
+
+  /* activity */
+  .act { display: flex; gap: 12px; align-items: flex-start; padding: 8px; border-radius: 8px; }
+  .act:hover { background: var(--row-hover); }
+  .act .ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+  .act .tx { flex: 1; min-width: 0; font-size: 14px; }
+  .act .tx b { font-weight: 600; }
+  .act .tx q { color: var(--sec); quotes: none; unicode-bidi: plaintext; }
+  .act .tm { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+  /* dialogs and the toast */
+  dialog { background: var(--panel); color: var(--ink); border: 1px solid #A0AAFF1C; border-radius: 16px; padding: 0; width: min(440px, 92vw);
+    box-shadow: 0 24px 60px #000000A6; }
+  dialog::backdrop { background: #05060BB3; }
+  dialog .in { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  dialog h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--heading); }
+  dialog p { margin: 0; color: var(--sec); }
+  dialog .bar { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px; background: var(--dock); border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; }
+  .toast { position: fixed; inset-inline-start: 50%; bottom: 24px; transform: translateX(-50%); background: var(--box); border: 1px solid var(--line-strong);
+    border-radius: 12px; padding: 10px 16px; display: none; align-items: center; gap: 8px; box-shadow: 0 12px 40px #0000008C; z-index: 10; font-weight: 600; }
+  [dir=rtl] .toast { transform: translateX(50%); }
+  .toast.bad { color: var(--coral); }
+  .toast.show { display: flex; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
 <body>
-<header>
-  <svg class="mark" viewBox="14 28 228 228" aria-hidden="true"><path fill="#E0195F" fill-rule="evenodd" d="M 84 78 L 172 78 C 181 78 187 81 193 88 L 226 124 C 237 136 237 148 226 159 L 210 175 C 199 186 185 186 175 176 L 166 167 C 162 163 157 161 150 161 L 106 161 C 99 161 94 163 90 167 L 81 176 C 71 186 57 186 46 175 L 30 159 C 19 148 19 136 30 124 L 63 88 C 69 81 75 78 84 78 Z M 68 126 C 70 113 78 104 89 104 C 102 103 112 112 115 125 C 117 132 112 135 107 131 C 101 126 96 122 91 122 C 85 122 80 126 75 131 C 70 135 67 132 68 126 Z M 188 126 C 186 113 178 104 167 104 C 154 103 144 112 141 125 C 139 132 144 135 149 131 C 155 126 160 122 165 122 C 171 122 176 126 181 131 C 186 135 189 132 188 126 Z"/></svg>
-  <h1 id="cafe">Zrzur Café</h1>
-  <span class="pill" id="voice"></span>
-  <span class="pill" id="count"></span>
-  <span class="pill" title="" id="net"></span>
-  <div class="grow"></div>
-  <select id="lang" aria-label="Language">
-    <option value="ar">العربية</option><option value="en">English</option><option value="de">Deutsch</option>
-    <option value="fr">Français</option><option value="es">Español</option><option value="ru">Русский</option><option value="zh">简体中文</option>
-  </select>
-</header>
-<main>
-  <div class="col">
-    <section aria-labelledby="h-hall">
-      <h2 id="h-hall" data-t="hall"></h2>
-      <div class="hall" id="hall"></div>
-    </section>
-    <section aria-labelledby="h-rooms">
-      <h2 id="h-rooms" data-t="rooms"></h2>
-      <div id="rooms"></div>
-      <form class="form" id="add-room" style="margin-top:10px">
-        <input id="room-name" maxlength="40" data-ph="roomName" required>
-        <button class="primary" data-t="add"></button>
-      </form>
-    </section>
-  </div>
-  <div class="col">
-    <section aria-labelledby="h-ann">
-      <h2 id="h-ann" data-t="announce"></h2>
-      <form class="form" id="announce">
-        <input id="ann-text" maxlength="500" data-ph="annText" required>
-        <select id="ann-pc" aria-label="PC"></select>
-        <button class="primary" data-t="send"></button>
-      </form>
-    </section>
-    <section aria-labelledby="h-users">
-      <h2 id="h-users" data-t="accounts"></h2>
-      <input id="search" data-ph="search" style="width:100%;margin-bottom:6px">
-      <div id="users"></div>
-    </section>
-    <section aria-labelledby="h-set">
-      <h2 id="h-set" data-t="settings"></h2>
-      <form class="form" id="rename">
-        <input id="cafe-name" maxlength="40" data-ph="cafeName" required>
-        <button data-t="save"></button>
-      </form>
-    </section>
-    <section aria-labelledby="h-link">
-      <h2 id="h-link" data-t="link"></h2>
-      <p class="sub" data-t="linkHelp" style="margin:0 0 10px"></p>
-      <div style="margin-bottom:10px"><span class="pill" id="link-status"></span></div>
-      <form class="form" id="link-form">
-        <input id="link-token" type="password" autocomplete="off" spellcheck="false" maxlength="128" data-ph="token">
-        <button class="primary" data-t="save"></button>
-        <button type="button" class="danger" id="link-off" data-t="linkOff"></button>
-      </form>
-      <div id="link-rooms" style="margin-top:10px"></div>
-      <details style="margin-top:10px"><summary data-t="advanced"></summary>
-        <form class="form" id="link-urls" style="margin-top:8px">
-          <input id="link-api" maxlength="200" spellcheck="false" dir="ltr">
-          <input id="link-events" maxlength="200" spellcheck="false" dir="ltr">
-          <button data-t="save"></button>
-        </form>
-      </details>
-    </section>
-  </div>
-</main>
-<div class="toast" id="toast" role="status"></div>
+<div class="app">
+  <nav aria-label="Zrzur Café">
+    <div class="brand">
+      <svg class="big" viewBox="14 28 228 228" aria-hidden="true"><path fill="#F0F1F8" fill-rule="evenodd" d="M 84 78 L 172 78 C 181 78 187 81 193 88 L 226 124 C 237 136 237 148 226 159 L 210 175 C 199 186 185 186 175 176 L 166 167 C 162 163 157 161 150 161 L 106 161 C 99 161 94 163 90 167 L 81 176 C 71 186 57 186 46 175 L 30 159 C 19 148 19 136 30 124 L 63 88 C 69 81 75 78 84 78 Z M 68 126 C 70 113 78 104 89 104 C 102 103 112 112 115 125 C 117 132 112 135 107 131 C 101 126 96 122 91 122 C 85 122 80 126 75 131 C 70 135 67 132 68 126 Z M 188 126 C 186 113 178 104 167 104 C 154 103 144 112 141 125 C 139 132 144 135 149 131 C 155 126 160 122 165 122 C 171 122 176 126 181 131 C 186 135 189 132 188 126 Z"/></svg>
+      <div class="name" id="cafe">Zrzur Café</div>
+      <div class="tag" data-t="owner"></div>
+    </div>
+    <div class="pages" id="pages"></div>
+    <div class="foot">
+      <div class="status" id="voice"></div>
+      <div class="status" id="net" style="font-weight:500;color:var(--sec)"></div>
+      <select id="lang" aria-label="Language">
+        <option value="ar">العربية</option><option value="en">English</option><option value="de">Deutsch</option>
+        <option value="fr">Français</option><option value="es">Español</option><option value="ru">Русский</option><option value="zh">简体中文</option>
+      </select>
+    </div>
+  </nav>
+  <main id="main">
+    <div class="top"><h1 id="title"></h1><span class="sep"></span><span class="sub" id="subtitle"></span><span id="top-tools"></span></div>
+    <div class="content" id="view"></div>
+  </main>
+</div>
+<dialog id="dlg"><form method="dialog"><div class="in"><h3 id="dlg-title"></h3><p id="dlg-text"></p><input id="dlg-input" autocomplete="off"></div>
+  <div class="bar"><button class="btn" value="no" id="dlg-no"></button><button class="btn primary" value="yes" id="dlg-yes"></button></div></form></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
+"use strict";
 const KEY = "__OWNER_KEY__";
-const T = {
-  ar: { hall: "الصالة", rooms: "الغرف", add: "إضافة", announce: "إعلان لكل الأجهزة", send: "إرسال",
-        accounts: "الحسابات", settings: "الإعدادات", save: "حفظ", roomName: "اسم غرفة جديدة",
-        annText: "مثلاً: البطولة الساعة 8", search: "ابحث عن اسم", cafeName: "اسم المقهى",
-        all: "كل الأجهزة", free: "لا أحد", notIn: "ليس في غرفة", voiceOn: "الصوت يعمل", voiceOff: "الصوت متوقف",
-        online: n => n + " متصل", net: "صفر إنترنت: كل شيء على شبكة المقهى",
-        mute: "كتم", unmute: "إلغاء الكتم", kick: "إخراج", ban: "حظر", unban: "إلغاء الحظر", pin: "رمز جديد",
-        del: "حذف", rename: "تسمية", sent: n => "وصل إلى " + n + " جهاز", newPin: "الرمز الجديد (4 إلى 8 أرقام):",
-        sure: "حذف هذا الحساب وكل رسائله؟", sureRoom: "حذف هذه الغرفة ورسائلها؟", roomNew: "الاسم الجديد:",
-        noUsers: "لا حسابات بعد", noPcs: "لا أجهزة متصلة بعد. شغّل Zrzur Café على أجهزة الصالة.", banned: "محظور", inVoice: "في الصوت", muted: "مكتوم", done: "تم",
-        link: "الربط مع زرزور", linkHelp: "اختياري ويحتاج إنترنت. أضِف بوتاً إلى سيرفرك على zrzur.com، اسمح له بإرسال الرسائل وتغيير الاسم الظاهر، الصق رمزه هنا، ثم اربط كل غرفة بقناة. إذا انقطع النت تنتظر الرسائل في الصندوق.",
-        token: "رمز البوت", linkOff: "إيقاف الربط", channel: "رقم القناة على زرزور", advanced: "عناوين الخادم", linkNone: "الربط متوقف",
-        linkOn: b => "متصل" + (b ? " باسم " + b : ""), linkDown: "غير متصل، يعيد المحاولة", waiting: n => n + " رسالة تنتظر",
-        netUsed: b => "إنترنت اليوم: " + b, sureOff: "إيقاف الربط مع زرزور؟", badId: "رقم القناة 26 حرفاً ورقماً" },
-  en: { hall: "Hall", rooms: "Rooms", add: "Add", announce: "Announce to every PC", send: "Send",
-        accounts: "Accounts", settings: "Settings", save: "Save", roomName: "New room's name",
-        annText: "e.g. Tournament at 8", search: "Find a name", cafeName: "Café name",
-        all: "All PCs", free: "Nobody", notIn: "Not in a room", voiceOn: "Voice on", voiceOff: "Voice off",
-        online: n => n + " online", net: "Zero internet: everything stays on the café's network",
-        mute: "Mute", unmute: "Unmute", kick: "Remove", ban: "Ban", unban: "Unban", pin: "New PIN",
-        del: "Delete", rename: "Rename", sent: n => "Reached " + n + " PCs", newPin: "New PIN (4 to 8 digits):",
-        sure: "Delete this account and all its messages?", sureRoom: "Delete this room and its messages?", roomNew: "New name:",
-        noUsers: "No accounts yet", noPcs: "No PCs connected yet. Start Zrzur Café on the gaming PCs.", banned: "banned", inVoice: "in voice", muted: "muted", done: "Done",
-        link: "Link with Zrzur", linkHelp: "Optional, needs the internet. Add a bot to your server on zrzur.com, let it send messages and masquerade, paste its token here, then link each room with a channel. Messages wait on the box while the internet is down.",
-        token: "Bot token", linkOff: "Stop the link", channel: "Zrzur channel ID", advanced: "Server addresses", linkNone: "Link off",
-        linkOn: b => "Connected" + (b ? " as " + b : ""), linkDown: "Not connected, trying again", waiting: n => n + " waiting",
-        netUsed: b => "Internet today: " + b, sureOff: "Stop the link with Zrzur?", badId: "A channel ID is 26 letters and digits" },
-  de: { hall: "Saal", rooms: "Räume", add: "Hinzufügen", announce: "Ansage an alle PCs", send: "Senden",
-        accounts: "Konten", settings: "Einstellungen", save: "Speichern", roomName: "Name des neuen Raums",
-        annText: "z. B. Turnier um 20 Uhr", search: "Namen suchen", cafeName: "Name des Cafés",
-        all: "Alle PCs", free: "Niemand", notIn: "In keinem Raum", voiceOn: "Sprache an", voiceOff: "Sprache aus",
-        online: n => n + " online", net: "Null Internet: alles bleibt im Netz des Cafés",
-        mute: "Stumm", unmute: "Laut", kick: "Entfernen", ban: "Sperren", unban: "Entsperren", pin: "Neue PIN",
-        del: "Löschen", rename: "Umbenennen", sent: n => n + " PCs erreicht", newPin: "Neue PIN (4 bis 8 Ziffern):",
-        sure: "Dieses Konto und alle seine Nachrichten löschen?", sureRoom: "Diesen Raum und seine Nachrichten löschen?", roomNew: "Neuer Name:",
-        noUsers: "Noch keine Konten", noPcs: "Noch keine PCs verbunden. Starte Zrzur Café an den Spiel-PCs.", banned: "gesperrt", inVoice: "im Sprachraum", muted: "stumm", done: "Erledigt",
-        link: "Verbindung mit Zrzur", linkHelp: "Optional, braucht Internet. Füge deinem Server auf zrzur.com einen Bot hinzu, erlaube ihm Nachrichten senden und Maskieren, füge sein Token hier ein und verbinde dann jeden Raum mit einem Kanal. Ohne Internet warten die Nachrichten auf der Box.",
-        token: "Bot-Token", linkOff: "Verbindung trennen", channel: "Zrzur-Kanal-ID", advanced: "Serveradressen", linkNone: "Verbindung aus",
-        linkOn: b => "Verbunden" + (b ? " als " + b : ""), linkDown: "Nicht verbunden, neuer Versuch läuft", waiting: n => n + " wartend",
-        netUsed: b => "Internet heute: " + b, sureOff: "Verbindung mit Zrzur trennen?", badId: "Eine Kanal-ID hat 26 Buchstaben und Ziffern" },
-  fr: { hall: "Salle", rooms: "Salons", add: "Ajouter", announce: "Annonce à tous les PC", send: "Envoyer",
-        accounts: "Comptes", settings: "Réglages", save: "Enregistrer", roomName: "Nom du nouveau salon",
-        annText: "ex. Tournoi à 20 h", search: "Chercher un nom", cafeName: "Nom du café",
-        all: "Tous les PC", free: "Personne", notIn: "Dans aucun salon", voiceOn: "Voix active", voiceOff: "Voix coupée",
-        online: n => n + " en ligne", net: "Zéro internet : tout reste sur le réseau du café",
-        mute: "Rendre muet", unmute: "Rétablir", kick: "Retirer", ban: "Bannir", unban: "Débannir", pin: "Nouveau PIN",
-        del: "Supprimer", rename: "Renommer", sent: n => n + " PC atteints", newPin: "Nouveau PIN (4 à 8 chiffres) :",
-        sure: "Supprimer ce compte et tous ses messages ?", sureRoom: "Supprimer ce salon et ses messages ?", roomNew: "Nouveau nom :",
-        noUsers: "Pas encore de comptes", noPcs: "Aucun PC connecté. Lance Zrzur Café sur les PC de jeu.",
-        banned: "banni", inVoice: "en vocal", muted: "muet", done: "Fait",
-        link: "Lien avec Zrzur", linkHelp: "Facultatif, demande internet. Ajoute un bot à ton serveur sur zrzur.com, autorise-le à envoyer des messages et à changer de nom, colle son jeton ici, puis relie chaque salon à un canal. Sans internet, les messages attendent sur le boîtier.",
-        token: "Jeton du bot", linkOff: "Couper le lien", channel: "ID du canal Zrzur", advanced: "Adresses du serveur", linkNone: "Lien coupé",
-        linkOn: b => "Connecté" + (b ? " en tant que " + b : ""), linkDown: "Pas connecté, nouvel essai", waiting: n => n + " en attente",
-        netUsed: b => "Internet aujourd’hui : " + b, sureOff: "Couper le lien avec Zrzur ?", badId: "Un ID de canal fait 26 lettres et chiffres" },
-  es: { hall: "Sala", rooms: "Salas", add: "Añadir", announce: "Aviso a todos los PC", send: "Enviar",
-        accounts: "Cuentas", settings: "Ajustes", save: "Guardar", roomName: "Nombre de la sala nueva",
-        annText: "p. ej. Torneo a las 20:00", search: "Buscar un nombre", cafeName: "Nombre del café",
-        all: "Todos los PC", free: "Nadie", notIn: "En ninguna sala", voiceOn: "Voz activa", voiceOff: "Voz apagada",
-        online: n => n + " conectados", net: "Cero internet: todo queda en la red del café",
-        mute: "Silenciar", unmute: "Quitar silencio", kick: "Expulsar", ban: "Bloquear", unban: "Desbloquear", pin: "PIN nuevo",
-        del: "Borrar", rename: "Renombrar", sent: n => "Llegó a " + n + " PC", newPin: "PIN nuevo (4 a 8 números):",
-        sure: "¿Borrar esta cuenta y todos sus mensajes?", sureRoom: "¿Borrar esta sala y sus mensajes?", roomNew: "Nombre nuevo:",
-        noUsers: "Aún no hay cuentas", noPcs: "Ningún PC conectado. Abre Zrzur Café en los PC de juego.",
-        banned: "bloqueada", inVoice: "en voz", muted: "silenciado", done: "Hecho",
-        link: "Enlace con Zrzur", linkHelp: "Opcional, necesita internet. Añade un bot a tu servidor en zrzur.com, deja que envíe mensajes y cambie de nombre, pega aquí su token y enlaza cada sala con un canal. Sin internet, los mensajes esperan en la caja.",
-        token: "Token del bot", linkOff: "Quitar el enlace", channel: "ID del canal de Zrzur", advanced: "Direcciones del servidor", linkNone: "Enlace apagado",
-        linkOn: b => "Conectado" + (b ? " como " + b : ""), linkDown: "Sin conexión, reintentando", waiting: n => n + " en espera",
-        netUsed: b => "Internet hoy: " + b, sureOff: "¿Quitar el enlace con Zrzur?", badId: "Un ID de canal tiene 26 letras y números" },
-  ru: { hall: "Зал", rooms: "Комнаты", add: "Добавить", announce: "Объявление на все ПК", send: "Отправить",
-        accounts: "Аккаунты", settings: "Настройки", save: "Сохранить", roomName: "Название новой комнаты",
-        annText: "напр. Турнир в 20:00", search: "Найти имя", cafeName: "Название клуба",
-        all: "Все ПК", free: "Никого", notIn: "Не в комнате", voiceOn: "Голос включён", voiceOff: "Голос выключен",
-        online: n => n + " онлайн", net: "Ноль интернета: всё остаётся в сети клуба",
-        mute: "Заглушить", unmute: "Вернуть звук", kick: "Удалить", ban: "Заблокировать", unban: "Разблокировать", pin: "Новый PIN",
-        del: "Удалить", rename: "Переименовать", sent: n => "Дошло до " + n + " ПК", newPin: "Новый PIN (4–8 цифр):",
-        sure: "Удалить этот аккаунт и все его сообщения?", sureRoom: "Удалить эту комнату и её сообщения?", roomNew: "Новое название:",
-        noUsers: "Аккаунтов пока нет", noPcs: "ПК ещё не подключены. Запустите Zrzur Café на игровых ПК.",
-        banned: "заблокирован", inVoice: "в голосе", muted: "заглушён", done: "Готово",
-        link: "Связь с Zrzur", linkHelp: "Необязательно, нужен интернет. Добавьте бота на свой сервер на zrzur.com, разрешите ему отправлять сообщения и менять имя, вставьте сюда его токен и свяжите каждую комнату с каналом. Без интернета сообщения ждут на сервере клуба.",
-        token: "Токен бота", linkOff: "Отключить связь", channel: "ID канала Zrzur", advanced: "Адреса сервера", linkNone: "Связь выключена",
-        linkOn: b => "Подключено" + (b ? " как " + b : ""), linkDown: "Нет связи, пробуем снова", waiting: n => "Ждут: " + n,
-        netUsed: b => "Интернет сегодня: " + b, sureOff: "Отключить связь с Zrzur?", badId: "ID канала — 26 букв и цифр" },
-  zh: { hall: "大厅", rooms: "房间", add: "添加", announce: "向所有电脑发公告", send: "发送",
-        accounts: "账号", settings: "设置", save: "保存", roomName: "新房间名称",
-        annText: "例如：8 点开始比赛", search: "搜索名字", cafeName: "网吧名称",
-        all: "所有电脑", free: "无人", notIn: "不在房间里", voiceOn: "语音已开启", voiceOff: "语音已关闭",
-        online: n => n + " 人在线", net: "零流量：一切都在网吧局域网内",
-        mute: "禁言", unmute: "解除禁言", kick: "移出", ban: "封禁", unban: "解封", pin: "新 PIN",
-        del: "删除", rename: "改名", sent: n => "已送达 " + n + " 台电脑", newPin: "新 PIN（4 到 8 位数字）：",
-        sure: "删除这个账号及其所有消息？", sureRoom: "删除这个房间及其消息？", roomNew: "新名称：",
-        noUsers: "还没有账号", noPcs: "还没有电脑连接。请在游戏电脑上打开 Zrzur Café。",
-        banned: "已封禁", inVoice: "语音中", muted: "已禁言", done: "完成",
-        link: "与 Zrzur 同步", linkHelp: "可选，需要联网。在 zrzur.com 的服务器里添加一个机器人，允许它发消息和伪装名称，把它的令牌贴到这里，再把每个房间连到一个频道。断网时消息会在主机上等待。",
-        token: "机器人令牌", linkOff: "停止同步", channel: "Zrzur 频道 ID", advanced: "服务器地址", linkNone: "同步已关闭",
-        linkOn: b => "已连接" + (b ? "：" + b : ""), linkDown: "未连接，正在重试", waiting: n => n + " 条等待中",
-        netUsed: b => "今日流量：" + b, sureOff: "停止与 Zrzur 同步？", badId: "频道 ID 为 26 位字母和数字" },
+const LANGS = ["ar", "en", "de", "fr", "es", "ru", "zh"];
+// every word, in [ar, en, de, fr, es, ru, zh]; {n} {pc} {d} {t} are filled in
+const W = {
+  owner: ["لوحة صاحب المقهى", "Owner's panel", "Inhaber-Ansicht", "Espace du gérant", "Panel del dueño", "Панель владельца", "店主面板"],
+  overview: ["نظرة عامة", "Overview", "Übersicht", "Vue d'ensemble", "Resumen", "Обзор", "概览"],
+  overviewSub: ["ما يحدث في المقهى الآن", "What is happening in the café right now", "Was gerade im Café los ist", "Ce qui se passe au café en ce moment", "Lo que pasa en el café ahora mismo", "Что сейчас происходит в клубе", "网吧此刻的情况"],
+  hall: ["الأجهزة", "PCs", "PCs", "PC", "PC", "ПК", "电脑"],
+  hallSub: ["كل جهاز ألعاب فتح Zrzur Café، ومن يجلس عليه", "Every gaming PC with Zrzur Café open, and who sits at it", "Jeder Spiel-PC mit offenem Zrzur Café und wer daran sitzt", "Chaque PC de jeu où Zrzur Café est ouvert, et qui y est assis", "Cada PC de juego con Zrzur Café abierto y quién lo usa", "Все игровые ПК с открытым Zrzur Café и кто за ними", "所有打开 Zrzur Café 的游戏电脑及使用者"],
+  rooms: ["الغرف", "Rooms", "Räume", "Salons", "Salas", "Комнаты", "房间"],
+  roomsSub: ["غرف الكتابة والصوت؛ اقرأ دردشتها ونظّفها", "Text and voice rooms; read and clean their chat", "Text- und Sprachräume; Chat lesen und aufräumen", "Salons texte et vocaux ; lire et nettoyer leur chat", "Salas de texto y voz; lee y limpia su chat", "Текстовые и голосовые комнаты; читайте и чистите чат", "文字和语音房间；查看并清理聊天"],
+  accounts: ["الحسابات", "Accounts", "Konten", "Comptes", "Cuentas", "Аккаунты", "账号"],
+  accountsSub: ["كل من أنشأ حساباً في هذا المقهى", "Everyone who made an account in this café", "Alle, die in diesem Café ein Konto haben", "Tous ceux qui ont un compte dans ce café", "Todos los que tienen cuenta en este café", "Все, у кого есть аккаунт в этом клубе", "在本网吧注册过账号的所有人"],
+  announce: ["الإعلانات", "Announcements", "Ansagen", "Annonces", "Avisos", "Объявления", "公告"],
+  announceSub: ["تظهر أعلى شاشة اللاعبين فوراً", "Shown at the top of the players' screens at once", "Erscheinen sofort oben auf den Bildschirmen der Spieler", "S'affichent tout de suite en haut des écrans des joueurs", "Aparecen al instante arriba en las pantallas", "Сразу появляются вверху экранов игроков", "立即显示在玩家屏幕顶部"],
+  activity: ["السجل", "Activity", "Verlauf", "Activité", "Actividad", "Журнал", "动态"],
+  activitySub: ["الدخول والصوت وما فعلتَه أنت (آخر 300)", "Sign-ins, voice and what you did (the last 300)", "Anmeldungen, Sprache und deine Aktionen (die letzten 300)", "Connexions, voix et tes actions (les 300 dernières)", "Entradas, voz y lo que hiciste (las últimas 300)", "Входы, голос и ваши действия (последние 300)", "登录、语音和你的操作（最近 300 条）"],
+  link: ["الربط مع زرزور", "Zrzur link", "Zrzur-Verbindung", "Lien Zrzur", "Enlace con Zrzur", "Связь с Zrzur", "Zrzur 同步"],
+  linkSub: ["اختياري: دردشة الغرف مع سيرفرك على zrzur.com", "Optional: the rooms' chat with your server on zrzur.com", "Optional: der Chat der Räume mit deinem Server auf zrzur.com", "Facultatif : le chat des salons avec ton serveur sur zrzur.com", "Opcional: el chat de las salas con tu servidor en zrzur.com", "По желанию: чат комнат с вашим сервером на zrzur.com", "可选：将房间聊天同步到你在 zrzur.com 的服务器"],
+  settings: ["الإعدادات", "Settings", "Einstellungen", "Réglages", "Ajustes", "Настройки", "设置"],
+  settingsSub: ["اسم المقهى وكيف تعمل اللوحة", "The café's name and how this panel works", "Name des Cafés und wie diese Ansicht funktioniert", "Le nom du café et le fonctionnement de ce panneau", "El nombre del café y cómo funciona este panel", "Название клуба и как работает панель", "网吧名称及本面板说明"],
+  manage: ["الإدارة", "Manage", "Verwalten", "Gérer", "Gestionar", "Управление", "管理"],
+  stPcs: ["أجهزة متصلة", "PCs connected", "PCs verbunden", "PC connectés", "PC conectados", "ПК подключено", "已连接电脑"],
+  stOnline: ["داخلون الآن", "Signed in now", "Jetzt angemeldet", "Connectés", "Dentro ahora", "Сейчас в сети", "当前在线"],
+  stVoice: ["في الصوت", "In voice", "Im Sprachraum", "En vocal", "En voz", "В голосе", "语音中"],
+  stMsgs: ["رسائل اليوم", "Messages today", "Nachrichten heute", "Messages aujourd'hui", "Mensajes hoy", "Сообщений сегодня", "今日消息"],
+  stAccounts: ["الحسابات", "Accounts", "Konten", "Comptes", "Cuentas", "Аккаунтов", "账号数"],
+  stNet: ["إنترنت اليوم", "Internet today", "Internet heute", "Internet aujourd'hui", "Internet hoy", "Интернет сегодня", "今日流量"],
+  voiceOn: ["الصوت يعمل", "Voice running", "Sprache läuft", "Voix active", "Voz activa", "Голос работает", "语音运行中"],
+  voiceOff: ["الصوت متوقف", "Voice stopped", "Sprache aus", "Voix arrêtée", "Voz detenida", "Голос остановлен", "语音已停止"],
+  zeroNet: ["صفر إنترنت: كل شيء على شبكة المقهى", "Zero internet: all on the café's network", "Null Internet: alles im Netz des Cafés", "Zéro internet : tout sur le réseau du café", "Cero internet: todo en la red del café", "Ноль интернета: всё в сети клуба", "零流量：全部在网吧局域网内"],
+  netUsed: ["إنترنت اليوم: {d}", "Internet today: {d}", "Internet heute: {d}", "Internet aujourd'hui : {d}", "Internet hoy: {d}", "Интернет сегодня: {d}", "今日流量：{d}"],
+  liveVoice: ["الصوت الآن", "Voice now", "Sprache jetzt", "Voix en ce moment", "Voz ahora", "Голос сейчас", "当前语音"],
+  nobodyVoice: ["لا أحد في الصوت الآن", "Nobody is in voice right now", "Gerade ist niemand im Sprachraum", "Personne en vocal pour l'instant", "Nadie en voz ahora mismo", "Сейчас никого в голосе", "现在没有人在语音中"],
+  recent: ["آخر ما حدث", "Latest", "Zuletzt", "Dernièrement", "Lo último", "Последнее", "最新动态"],
+  seeAll: ["عرض الكل", "See all", "Alle ansehen", "Tout voir", "Ver todo", "Показать все", "查看全部"],
+  free: ["فارغ", "Free", "Frei", "Libre", "Libre", "Свободен", "空闲"],
+  waitingSign: ["مفتوح، لم يدخل أحد", "Open, nobody signed in", "Offen, niemand angemeldet", "Ouvert, personne connecté", "Abierto, nadie dentro", "Открыт, никто не вошёл", "已打开，无人登录"],
+  notInVoice: ["ليس في الصوت", "Not in voice", "Nicht im Sprachraum", "Pas en vocal", "No está en voz", "Не в голосе", "未在语音中"],
+  noPcs: ["لا أجهزة متصلة بعد. افتح Zrzur Café على أجهزة الصالة، وستظهر هنا.", "No PCs connected yet. Open Zrzur Café on the gaming PCs and they show up here.", "Noch keine PCs verbunden. Öffne Zrzur Café an den Spiel-PCs, dann erscheinen sie hier.", "Aucun PC connecté. Ouvre Zrzur Café sur les PC de jeu et ils apparaîtront ici.", "Ningún PC conectado. Abre Zrzur Café en los PC de juego y aparecerán aquí.", "ПК ещё не подключены. Откройте Zrzur Café на игровых ПК, и они появятся здесь.", "还没有电脑连接。在游戏电脑上打开 Zrzur Café，它们会出现在这里。"],
+  mute: ["كتم", "Mute", "Stumm", "Rendre muet", "Silenciar", "Заглушить", "禁言"],
+  unmute: ["إلغاء الكتم", "Unmute", "Stumm aus", "Rétablir", "Quitar silencio", "Вернуть голос", "解除禁言"],
+  kick: ["إخراج", "Sign out", "Abmelden", "Déconnecter", "Sacar", "Выгнать", "踢出"],
+  ban: ["حظر", "Ban", "Sperren", "Bannir", "Bloquear", "Заблокировать", "封禁"],
+  unban: ["إلغاء الحظر", "Unban", "Entsperren", "Débannir", "Desbloquear", "Разблокировать", "解封"],
+  pin: ["رمز جديد", "New PIN", "Neue PIN", "Nouveau PIN", "PIN nuevo", "Новый PIN", "重置 PIN"],
+  del: ["حذف", "Delete", "Löschen", "Supprimer", "Borrar", "Удалить", "删除"],
+  rename: ["تسمية", "Rename", "Umbenennen", "Renommer", "Renombrar", "Переименовать", "改名"],
+  messagePc: ["رسالة لهذا الجهاز", "Message this PC", "Nachricht an diesen PC", "Message à ce PC", "Mensaje a este PC", "Сообщение на этот ПК", "给这台电脑发消息"],
+  mutedByYou: ["مكتوم منك", "muted by you", "von dir stumm", "rendu muet par toi", "silenciado por ti", "заглушён вами", "已被你禁言"],
+  micOff: ["المايك مغلق", "mic off", "Mikro aus", "micro coupé", "micro apagado", "микрофон выкл.", "麦克风关闭"],
+  soundOff: ["الصوت مغلق", "sound off", "Ton aus", "son coupé", "sonido apagado", "звук выкл.", "声音关闭"],
+  forTime: ["منذ {d}", "for {d}", "seit {d}", "depuis {d}", "hace {d}", "уже {d}", "已 {d}"],
+  addRoom: ["غرفة جديدة", "New room", "Neuer Raum", "Nouveau salon", "Sala nueva", "Новая комната", "新房间"],
+  roomName: ["اسم الغرفة", "Room name", "Name des Raums", "Nom du salon", "Nombre de la sala", "Название комнаты", "房间名称"],
+  add: ["إضافة", "Add", "Hinzufügen", "Ajouter", "Añadir", "Добавить", "添加"],
+  msgsN: ["zero:لا رسائل|one:رسالة واحدة|two:رسالتان|few:{n} رسائل|many:{n} رسالة|other:{n} رسالة", "one:1 message|other:{n} messages", "{n} Nachrichten", "{n} messages", "{n} mensajes", "сообщений: {n}", "{n} 条消息"],
+  voiceN: ["{n} في الصوت", "{n} in voice", "{n} im Sprachraum", "{n} en vocal", "{n} en voz", "в голосе: {n}", "{n} 人语音中"],
+  linked: ["مربوطة بزرزور", "Linked to Zrzur", "Mit Zrzur verbunden", "Reliée à Zrzur", "Enlazada con Zrzur", "Связана с Zrzur", "已同步 Zrzur"],
+  clearChat: ["إفراغ الدردشة", "Empty the chat", "Chat leeren", "Vider le chat", "Vaciar el chat", "Очистить чат", "清空聊天"],
+  noMessages: ["لا رسائل في هذه الغرفة", "No messages in this room", "Keine Nachrichten in diesem Raum", "Aucun message dans ce salon", "No hay mensajes en esta sala", "В этой комнате нет сообщений", "这个房间没有消息"],
+  pickRoom: ["اختر غرفة لترى رسائلها", "Pick a room to see its messages", "Wähle einen Raum, um seine Nachrichten zu sehen", "Choisis un salon pour voir ses messages", "Elige una sala para ver sus mensajes", "Выберите комнату, чтобы увидеть сообщения", "选择一个房间查看消息"],
+  lastN: ["آخر الرسائل", "Latest messages", "Letzte Nachrichten", "Derniers messages", "Últimos mensajes", "Последние сообщения", "最新消息"],
+  search: ["ابحث عن اسم", "Find a name", "Namen suchen", "Chercher un nom", "Buscar un nombre", "Найти имя", "搜索名字"],
+  fAll: ["الكل", "All", "Alle", "Tous", "Todas", "Все", "全部"],
+  fOnline: ["داخلون الآن", "Signed in", "Angemeldet", "Connectés", "Dentro", "В сети", "在线"],
+  fBanned: ["محظورون", "Banned", "Gesperrt", "Bannis", "Bloqueadas", "Заблокированы", "已封禁"],
+  colName: ["الاسم", "Name", "Name", "Nom", "Nombre", "Имя", "名字"],
+  colStatus: ["الحالة", "Status", "Status", "Statut", "Estado", "Статус", "状态"],
+  colCreated: ["أُنشئ", "Joined", "Seit", "Inscrit", "Creada", "Создан", "注册"],
+  colMessages: ["الرسائل", "Messages", "Nachrichten", "Messages", "Mensajes", "Сообщения", "消息"],
+  onlineAt: ["داخل على {pc}", "Signed in on {pc}", "Angemeldet an {pc}", "Connecté sur {pc}", "Dentro en {pc}", "В сети на {pc}", "在 {pc} 上在线"],
+  lastSeen: ["آخر دخول {t}", "Last seen {t}", "Zuletzt {t}", "Vu {t}", "Visto {t}", "Был(а) {t}", "最后在线 {t}"],
+  never: ["لم يدخل بعد", "Never signed in", "Nie angemeldet", "Jamais connecté", "Nunca entró", "Ещё не входил(а)", "从未登录"],
+  banned: ["محظور", "Banned", "Gesperrt", "Banni", "Bloqueada", "Заблокирован", "已封禁"],
+  noUsers: ["لا حسابات بعد", "No accounts yet", "Noch keine Konten", "Pas encore de comptes", "Aún no hay cuentas", "Аккаунтов пока нет", "还没有账号"],
+  noMatch: ["لا نتائج", "Nothing found", "Nichts gefunden", "Aucun résultat", "Sin resultados", "Ничего не найдено", "没有结果"],
+  annText: ["نص الإعلان، مثلاً: البطولة الساعة 8", "What to say, e.g. Tournament at 8", "Was gesagt werden soll, z. B. Turnier um 20 Uhr", "Le message, ex. Tournoi à 20 h", "El aviso, p. ej. Torneo a las 20:00", "Текст, напр. Турнир в 20:00", "公告内容，例如：8 点开始比赛"],
+  to: ["إلى", "To", "An", "À", "Para", "Кому", "发送到"],
+  allPcs: ["كل الأجهزة", "Every PC", "Alle PCs", "Tous les PC", "Todos los PC", "Все ПК", "所有电脑"],
+  send: ["إرسال", "Send", "Senden", "Envoyer", "Enviar", "Отправить", "发送"],
+  sent: ["zero:لم يصل إلى أي جهاز|one:وصل إلى جهاز واحد|two:وصل إلى جهازين|few:وصل إلى {n} أجهزة|many:وصل إلى {n} جهازاً|other:وصل إلى {n} جهاز", "one:Reached 1 PC|other:Reached {n} PCs", "one:1 PC erreicht|other:{n} PCs erreicht", "one:{n} PC atteint|other:{n} PC atteints", "one:Llegó a 1 PC|other:Llegó a {n} PC", "Дошло до {n} ПК", "已送达 {n} 台电脑"],
+  quick: ["إعلانات جاهزة", "Ready-made", "Vorlagen", "Modèles", "Plantillas", "Шаблоны", "常用公告"],
+  q1: ["البطولة تبدأ بعد 10 دقائق", "The tournament starts in 10 minutes", "Das Turnier beginnt in 10 Minuten", "Le tournoi commence dans 10 minutes", "El torneo empieza en 10 minutos", "Турнир начнётся через 10 минут", "比赛将在 10 分钟后开始"],
+  q2: ["المقهى يغلق بعد 15 دقيقة", "The café closes in 15 minutes", "Das Café schließt in 15 Minuten", "Le café ferme dans 15 minutes", "El café cierra en 15 minutos", "Клуб закрывается через 15 минут", "网吧将在 15 分钟后关门"],
+  q3: ["من فضلكم خفّضوا أصواتكم", "Please keep your voices down", "Bitte etwas leiser sprechen", "Merci de parler moins fort", "Por favor, bajad la voz", "Пожалуйста, говорите тише", "请大家小声一点"],
+  history: ["أُرسل سابقاً", "Sent before", "Bereits gesendet", "Déjà envoyées", "Enviados antes", "Отправлено ранее", "已发送"],
+  noAnn: ["لم يُرسل شيء بعد", "Nothing sent yet", "Noch nichts gesendet", "Rien envoyé pour l'instant", "Aún no se envió nada", "Пока ничего не отправлено", "还没有发送过"],
+  fPeople: ["الدخول", "Sign-ins", "Anmeldungen", "Connexions", "Entradas", "Входы", "登录"],
+  fVoice: ["الصوت", "Voice", "Sprache", "Voix", "Voz", "Голос", "语音"],
+  fYou: ["أفعالك", "Your actions", "Deine Aktionen", "Tes actions", "Tus acciones", "Ваши действия", "你的操作"],
+  noActivity: ["لا شيء بعد", "Nothing yet", "Noch nichts", "Rien pour l'instant", "Nada todavía", "Пока ничего", "暂无动态"],
+  k_signin: ["دخل <b>{n}</b> على {pc}", "<b>{n}</b> signed in on {pc}", "<b>{n}</b> hat sich an {pc} angemeldet", "<b>{n}</b> s'est connecté sur {pc}", "<b>{n}</b> entró en {pc}", "<b>{n}</b> вошёл(ла) на {pc}", "<b>{n}</b> 在 {pc} 登录"],
+  k_signup: ["أنشأ <b>{n}</b> حساباً على {pc}", "<b>{n}</b> made an account on {pc}", "<b>{n}</b> hat an {pc} ein Konto erstellt", "<b>{n}</b> a créé un compte sur {pc}", "<b>{n}</b> creó una cuenta en {pc}", "<b>{n}</b> создал(а) аккаунт на {pc}", "<b>{n}</b> 在 {pc} 注册了账号"],
+  k_signout: ["خرج <b>{n}</b>", "<b>{n}</b> signed out", "<b>{n}</b> hat sich abgemeldet", "<b>{n}</b> s'est déconnecté", "<b>{n}</b> salió", "<b>{n}</b> вышел(ла)", "<b>{n}</b> 退出登录"],
+  k_left: ["أُغلق التطبيق عند <b>{n}</b> ({pc})", "<b>{n}</b> closed the app ({pc})", "<b>{n}</b> hat die App geschlossen ({pc})", "<b>{n}</b> a fermé l'appli ({pc})", "<b>{n}</b> cerró la app ({pc})", "<b>{n}</b> закрыл(а) приложение ({pc})", "<b>{n}</b> 关闭了应用（{pc}）"],
+  k_voice_join: ["دخل <b>{n}</b> صوت {d}", "<b>{n}</b> joined voice in {d}", "<b>{n}</b> ist in {d} der Sprache beigetreten", "<b>{n}</b> a rejoint la voix de {d}", "<b>{n}</b> entró en la voz de {d}", "<b>{n}</b> зашёл(ла) в голос {d}", "<b>{n}</b> 加入了 {d} 的语音"],
+  k_voice_leave: ["خرج <b>{n}</b> من صوت {d}", "<b>{n}</b> left voice in {d}", "<b>{n}</b> hat die Sprache in {d} verlassen", "<b>{n}</b> a quitté la voix de {d}", "<b>{n}</b> salió de la voz de {d}", "<b>{n}</b> вышел(ла) из голоса {d}", "<b>{n}</b> 离开了 {d} 的语音"],
+  k_kicked: ["أخرجتَ <b>{n}</b>", "You signed <b>{n}</b> out", "Du hast <b>{n}</b> abgemeldet", "Tu as déconnecté <b>{n}</b>", "Sacaste a <b>{n}</b>", "Вы выгнали <b>{n}</b>", "你踢出了 <b>{n}</b>"],
+  k_banned: ["حظرتَ <b>{n}</b>", "You banned <b>{n}</b>", "Du hast <b>{n}</b> gesperrt", "Tu as banni <b>{n}</b>", "Bloqueaste a <b>{n}</b>", "Вы заблокировали <b>{n}</b>", "你封禁了 <b>{n}</b>"],
+  k_unbanned: ["ألغيتَ حظر <b>{n}</b>", "You unbanned <b>{n}</b>", "Du hast <b>{n}</b> entsperrt", "Tu as débanni <b>{n}</b>", "Desbloqueaste a <b>{n}</b>", "Вы разблокировали <b>{n}</b>", "你解封了 <b>{n}</b>"],
+  k_muted: ["كتمتَ <b>{n}</b>", "You muted <b>{n}</b>", "Du hast <b>{n}</b> stumm geschaltet", "Tu as rendu <b>{n}</b> muet", "Silenciaste a <b>{n}</b>", "Вы заглушили <b>{n}</b>", "你禁言了 <b>{n}</b>"],
+  k_unmuted: ["ألغيتَ كتم <b>{n}</b>", "You unmuted <b>{n}</b>", "Du hast <b>{n}</b> wieder sprechen lassen", "Tu as rétabli <b>{n}</b>", "Quitaste el silencio a <b>{n}</b>", "Вы вернули голос <b>{n}</b>", "你解除了 <b>{n}</b> 的禁言"],
+  k_announce: ["أعلنتَ: <q>{d}</q>", "You announced: <q>{d}</q>", "Deine Ansage: <q>{d}</q>", "Ton annonce : <q>{d}</q>", "Avisaste: <q>{d}</q>", "Ваше объявление: <q>{d}</q>", "你发布了公告：<q>{d}</q>"],
+  k_deleted: ["حذفتَ رسالة", "You removed a message", "Du hast eine Nachricht entfernt", "Tu as retiré un message", "Quitaste un mensaje", "Вы удалили сообщение", "你删除了一条消息"],
+  k_cleared: ["أفرغتَ دردشة {d}", "You emptied the chat of {d}", "Du hast den Chat von {d} geleert", "Tu as vidé le chat de {d}", "Vaciaste el chat de {d}", "Вы очистили чат {d}", "你清空了 {d} 的聊天"],
+  k_pin: ["أعطيتَ <b>{n}</b> رمزاً جديداً", "You gave <b>{n}</b> a new PIN", "Du hast <b>{n}</b> eine neue PIN gegeben", "Tu as donné un nouveau PIN à <b>{n}</b>", "Diste un PIN nuevo a <b>{n}</b>", "Вы выдали <b>{n}</b> новый PIN", "你为 <b>{n}</b> 重置了 PIN"],
+  k_room_added: ["أضفتَ الغرفة {d}", "You added the room {d}", "Du hast den Raum {d} angelegt", "Tu as ajouté le salon {d}", "Añadiste la sala {d}", "Вы добавили комнату {d}", "你添加了房间 {d}"],
+  k_room_renamed: ["سمّيتَ {n} باسم {d}", "You renamed {n} to {d}", "Du hast {n} in {d} umbenannt", "Tu as renommé {n} en {d}", "Renombraste {n} a {d}", "Вы переименовали {n} в {d}", "你把 {n} 改名为 {d}"],
+  k_room_deleted: ["حذفتَ الغرفة {d}", "You deleted the room {d}", "Du hast den Raum {d} gelöscht", "Tu as supprimé le salon {d}", "Borraste la sala {d}", "Вы удалили комнату {d}", "你删除了房间 {d}"],
+  k_account_deleted: ["حذفتَ حساب <b>{n}</b>", "You deleted the account <b>{n}</b>", "Du hast das Konto <b>{n}</b> gelöscht", "Tu as supprimé le compte <b>{n}</b>", "Borraste la cuenta <b>{n}</b>", "Вы удалили аккаунт <b>{n}</b>", "你删除了账号 <b>{n}</b>"],
+  k_cafe_renamed: ["سمّيتَ المقهى {d}", "You named the café {d}", "Du hast das Café {d} genannt", "Tu as nommé le café {d}", "Llamaste al café {d}", "Вы назвали клуб {d}", "你把网吧命名为 {d}"],
+  cafeName: ["اسم المقهى", "Café name", "Name des Cafés", "Nom du café", "Nombre del café", "Название клуба", "网吧名称"],
+  cafeNameHint: ["يظهر على كل الأجهزة وفي نافذة البحث عن الصندوق.", "Shown on every PC and when players look for the box.", "Erscheint an jedem PC und bei der Suche nach der Box.", "Affiché sur chaque PC et quand les joueurs cherchent le boîtier.", "Se ve en cada PC y al buscar la caja.", "Видно на каждом ПК и при поиске сервера.", "显示在每台电脑上，以及玩家寻找主机时。"],
+  save: ["حفظ", "Save", "Speichern", "Enregistrer", "Guardar", "Сохранить", "保存"],
+  about: ["عن هذه اللوحة", "About this panel", "Über diese Ansicht", "À propos de ce panneau", "Sobre este panel", "О панели", "关于本面板"],
+  aboutText: ["هذه اللوحة تعمل على صندوق المقهى نفسه فقط، ولا يصل إليها أحد من أجهزة الصالة. كل الحسابات والرسائل والإعدادات محفوظة على هذا الصندوق، ولا يخرج شيء إلى الإنترنت إلا إذا شغّلتَ الربط مع زرزور.",
+    "This panel runs on the café box itself only; nobody can open it from the gaming PCs. Every account, message and setting is kept on this box, and nothing goes to the internet unless you turn on the Zrzur link.",
+    "Diese Ansicht läuft nur auf der Café-Box selbst; von den Spiel-PCs kann sie niemand öffnen. Alle Konten, Nachrichten und Einstellungen liegen auf dieser Box, und nichts geht ins Internet, außer du schaltest die Zrzur-Verbindung ein.",
+    "Ce panneau ne fonctionne que sur le boîtier du café ; personne ne peut l'ouvrir depuis les PC de jeu. Comptes, messages et réglages restent sur ce boîtier, et rien ne part sur internet sauf si tu actives le lien Zrzur.",
+    "Este panel solo funciona en la caja del café; nadie puede abrirlo desde los PC de juego. Cuentas, mensajes y ajustes se guardan en esta caja, y nada sale a internet salvo que actives el enlace con Zrzur.",
+    "Панель работает только на самом сервере клуба; с игровых ПК её не открыть. Аккаунты, сообщения и настройки хранятся на этом сервере, и ничего не уходит в интернет, если вы не включите связь с Zrzur.",
+    "本面板只在网吧主机本机上运行，游戏电脑无法打开。所有账号、消息和设置都保存在这台主机上，除非你开启 Zrzur 同步，否则不会有任何数据上网。"],
+  linkHelp: ["اختياري ويحتاج إنترنت. أضِف بوتاً إلى سيرفرك على zrzur.com، اسمح له بإرسال الرسائل وتغيير الاسم الظاهر، الصق رمزه هنا، ثم اربط كل غرفة بقناة. إذا انقطع النت تنتظر الرسائل في الصندوق.",
+    "Optional, needs the internet. Add a bot to your server on zrzur.com, let it send messages and masquerade, paste its token here, then link each room with a channel. Messages wait on the box while the internet is down.",
+    "Optional, braucht Internet. Füge deinem Server auf zrzur.com einen Bot hinzu, erlaube ihm Nachrichten senden und Maskieren, füge sein Token hier ein und verbinde dann jeden Raum mit einem Kanal. Ohne Internet warten die Nachrichten auf der Box.",
+    "Facultatif, demande internet. Ajoute un bot à ton serveur sur zrzur.com, autorise-le à envoyer des messages et à changer de nom, colle son jeton ici, puis relie chaque salon à un canal. Sans internet, les messages attendent sur le boîtier.",
+    "Opcional, necesita internet. Añade un bot a tu servidor en zrzur.com, deja que envíe mensajes y cambie de nombre, pega aquí su token y enlaza cada sala con un canal. Sin internet, los mensajes esperan en la caja.",
+    "Необязательно, нужен интернет. Добавьте бота на свой сервер на zrzur.com, разрешите ему отправлять сообщения и менять имя, вставьте сюда его токен и свяжите каждую комнату с каналом. Без интернета сообщения ждут на сервере клуба.",
+    "可选，需要联网。在 zrzur.com 的服务器里添加一个机器人，允许它发消息和伪装名称，把它的令牌贴到这里，再把每个房间连到一个频道。断网时消息会在主机上等待。"],
+  token: ["رمز البوت", "Bot token", "Bot-Token", "Jeton du bot", "Token del bot", "Токен бота", "机器人令牌"],
+  linkOff: ["إيقاف الربط", "Stop the link", "Verbindung trennen", "Couper le lien", "Quitar el enlace", "Отключить связь", "停止同步"],
+  channel: ["رقم القناة على زرزور", "Zrzur channel ID", "Zrzur-Kanal-ID", "ID du canal Zrzur", "ID del canal de Zrzur", "ID канала Zrzur", "Zrzur 频道 ID"],
+  advanced: ["عناوين الخادم", "Server addresses", "Serveradressen", "Adresses du serveur", "Direcciones del servidor", "Адреса сервера", "服务器地址"],
+  linkNone: ["الربط متوقف", "Link off", "Verbindung aus", "Lien coupé", "Enlace apagado", "Связь выключена", "同步已关闭"],
+  linkOn: ["متصل باسم {n}", "Connected as {n}", "Verbunden als {n}", "Connecté en tant que {n}", "Conectado como {n}", "Подключено как {n}", "已连接：{n}"],
+  linkDown: ["غير متصل، يعيد المحاولة", "Not connected, trying again", "Nicht verbunden, neuer Versuch läuft", "Pas connecté, nouvel essai", "Sin conexión, reintentando", "Нет связи, пробуем снова", "未连接，正在重试"],
+  waiting: ["one:رسالة واحدة تنتظر|two:رسالتان تنتظران|few:{n} رسائل تنتظر|other:{n} رسالة تنتظر", "{n} waiting", "{n} wartend", "{n} en attente", "{n} en espera", "ждут: {n}", "{n} 条等待中"],
+  badId: ["رقم القناة 26 حرفاً ورقماً", "A channel ID is 26 letters and digits", "Eine Kanal-ID hat 26 Buchstaben und Ziffern", "Un ID de canal fait 26 lettres et chiffres", "Un ID de canal tiene 26 letras y números", "ID канала — 26 букв и цифр", "频道 ID 为 26 位字母和数字"],
+  roomsLinks: ["ربط الغرف بالقنوات", "Rooms and channels", "Räume und Kanäle", "Salons et canaux", "Salas y canales", "Комнаты и каналы", "房间与频道"],
+  // dialogs
+  yes: ["نعم", "Yes", "Ja", "Oui", "Sí", "Да", "是"],
+  cancel: ["إلغاء", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Отмена", "取消"],
+  done: ["تم", "Done", "Erledigt", "Fait", "Hecho", "Готово", "完成"],
+  failed: ["لم ينجح، حاول مجدداً", "That did not work, try again", "Hat nicht geklappt, versuch es noch mal", "Ça n'a pas marché, réessaie", "No funcionó, inténtalo de nuevo", "Не получилось, попробуйте ещё", "操作失败，请重试"],
+  sureUser: ["حذف حساب {n}؟", "Delete {n}'s account?", "Konto von {n} löschen?", "Supprimer le compte de {n} ?", "¿Borrar la cuenta de {n}?", "Удалить аккаунт {n}?", "删除 {n} 的账号？"],
+  sureUserText: ["يُحذف الحساب وكل رسائله، ولا يمكن التراجع.", "The account and all its messages go, and this cannot be undone.", "Das Konto und alle seine Nachrichten verschwinden; das lässt sich nicht rückgängig machen.", "Le compte et tous ses messages disparaissent ; c'est définitif.", "Se borran la cuenta y todos sus mensajes; no se puede deshacer.", "Аккаунт и все его сообщения будут удалены без возможности восстановления.", "账号及其所有消息都会被删除，无法撤销。"],
+  sureRoom: ["حذف الغرفة {n}؟", "Delete the room {n}?", "Raum {n} löschen?", "Supprimer le salon {n} ?", "¿Borrar la sala {n}?", "Удалить комнату {n}?", "删除房间 {n}？"],
+  sureRoomText: ["تُحذف الغرفة ورسائلها، ويخرج من فيها من الصوت.", "The room and its messages go, and anyone in its voice leaves it.", "Der Raum und seine Nachrichten verschwinden; wer im Sprachraum ist, fliegt raus.", "Le salon et ses messages disparaissent ; ceux en vocal en sortent.", "Se borran la sala y sus mensajes; quien esté en su voz sale.", "Комната и её сообщения будут удалены, все выйдут из её голоса.", "房间及其消息都会被删除，语音中的人会被移出。"],
+  sureClear: ["إفراغ دردشة {n}؟", "Empty the chat of {n}?", "Chat von {n} leeren?", "Vider le chat de {n} ?", "¿Vaciar el chat de {n}?", "Очистить чат {n}?", "清空 {n} 的聊天？"],
+  sureClearText: ["تختفي كل رسائل الغرفة من كل الأجهزة.", "Every message of the room disappears from every PC.", "Alle Nachrichten des Raums verschwinden von allen PCs.", "Tous les messages du salon disparaissent de chaque PC.", "Todos los mensajes de la sala desaparecen de cada PC.", "Все сообщения комнаты исчезнут со всех ПК.", "该房间的所有消息会从所有电脑上消失。"],
+  sureMsg: ["حذف هذه الرسالة؟", "Remove this message?", "Diese Nachricht entfernen?", "Retirer ce message ?", "¿Quitar este mensaje?", "Удалить это сообщение?", "删除这条消息？"],
+  sureMsgText: ["تختفي من كل الأجهزة.", "It disappears from every PC.", "Sie verschwindet von allen PCs.", "Il disparaît de chaque PC.", "Desaparece de cada PC.", "Оно исчезнет со всех ПК.", "它会从所有电脑上消失。"],
+  sureKick: ["إخراج {n}؟", "Sign {n} out?", "{n} abmelden?", "Déconnecter {n} ?", "¿Sacar a {n}?", "Выгнать {n}?", "踢出 {n}？"],
+  sureKickText: ["يخرج من حسابه ومن الصوت، ويستطيع الدخول مجدداً.", "They leave their account and voice, and can sign in again.", "Abmeldung und raus aus der Sprache; erneutes Anmelden ist möglich.", "Déconnecté et sorti de la voix ; il peut se reconnecter.", "Sale de su cuenta y de la voz; puede volver a entrar.", "Выйдет из аккаунта и голоса, но сможет войти снова.", "将退出账号和语音，之后可以重新登录。"],
+  sureBan: ["حظر {n}؟", "Ban {n}?", "{n} sperren?", "Bannir {n} ?", "¿Bloquear a {n}?", "Заблокировать {n}?", "封禁 {n}？"],
+  sureBanText: ["يخرج الآن ولا يستطيع الدخول حتى تلغي الحظر.", "They leave now and cannot sign in until you unban them.", "Sofort raus und keine Anmeldung, bis du entsperrst.", "Sorti tout de suite, plus de connexion jusqu'au débannissement.", "Sale ya y no puede entrar hasta que lo desbloquees.", "Выйдет сейчас и не сможет войти, пока вы не разблокируете.", "立即退出，解封前无法登录。"],
+  newPinFor: ["رمز جديد لـ {n}", "New PIN for {n}", "Neue PIN für {n}", "Nouveau PIN pour {n}", "PIN nuevo para {n}", "Новый PIN для {n}", "为 {n} 设置新 PIN"],
+  newPinText: ["من 4 إلى 8 أرقام. أعطه للاعب بنفسك.", "4 to 8 digits. Give it to the player yourself.", "4 bis 8 Ziffern. Gib sie dem Spieler selbst.", "4 à 8 chiffres. Donne-le toi-même au joueur.", "De 4 a 8 números. Dáselo tú al jugador.", "От 4 до 8 цифр. Передайте его игроку лично.", "4 到 8 位数字。请亲自告诉玩家。"],
+  renameRoom: ["اسم جديد للغرفة", "New name for the room", "Neuer Name für den Raum", "Nouveau nom du salon", "Nombre nuevo de la sala", "Новое название комнаты", "房间新名称"],
+  sureOff: ["إيقاف الربط مع زرزور؟", "Stop the link with Zrzur?", "Verbindung mit Zrzur trennen?", "Couper le lien avec Zrzur ?", "¿Quitar el enlace con Zrzur?", "Отключить связь с Zrzur?", "停止与 Zrzur 同步？"],
+  sureOffText: ["تبقى الغرف والرسائل في المقهى كما هي.", "The rooms and messages stay in the café as they are.", "Räume und Nachrichten bleiben im Café, wie sie sind.", "Salons et messages restent au café tels quels.", "Las salas y mensajes se quedan en el café como están.", "Комнаты и сообщения останутся в клубе.", "房间和消息会原样保留在网吧。"],
+  justNow: ["الآن", "just now", "gerade eben", "à l'instant", "ahora mismo", "только что", "刚刚"],
 };
 let lang = localStorage.getItem("lang") || (navigator.language || "ar").slice(0, 2);
-if (!T[lang]) lang = "ar";
-let last = null;
+if (!LANGS.includes(lang)) lang = "ar";
+const t = (k, v = {}) => {
+  const w = W[k]; let s = w ? w[LANGS.indexOf(lang)] : k;
+  // counted words: "one:…|two:…|few:…|many:…|other:…", picked by the language's own rules
+  if (s.includes("other:") && v.n !== undefined) {
+    const forms = Object.fromEntries(s.split("|").map(f => [f.slice(0, f.indexOf(":")), f.slice(f.indexOf(":") + 1)]));
+    const n = Number(v.n);
+    s = (n === 0 && forms.zero) || forms[new Intl.PluralRules(locale()).select(n)] || forms.other;
+  }
+  for (const [a, b] of Object.entries(v)) s = s.split("{" + a + "}").join(b);
+  return s;
+};
 const $ = id => document.getElementById(id);
-const t = k => T[lang][k];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const locale = () => lang === "zh" ? "zh-Hans" : lang;
 
+// ---------- icons (the Zrzur app's set) ----------
+const I = {
+  grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+  pc: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M8 21h8M12 16v5",
+  hash: "M4 9h16M4 15h16M10 3 8 21M16 3l-2 18",
+  speaker: "M14 14.814V9.186c0-3.145 0-4.717-.925-5.109-.926-.391-2.015.72-4.193 2.945-1.128 1.152-1.771 1.407-3.376 1.407-1.403 0-2.105 0-2.61.344C1.85 9.487 2.01 10.882 2.01 12s-.159 2.513.888 3.227c.504.344 1.206.344 2.609.344 1.605 0 2.248.255 3.376 1.407 2.178 2.224 3.267 3.336 4.193 2.945.925-.392.925-1.964.925-5.11 M17 9c.625.82 1 1.863 1 3s-.375 2.18-1 3M20 7c1.25 1.366 2 3.106 2 5s-.75 3.634-2 5",
+  users: "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M15 11a4 4 0 0 0 0-8 M11 15H7a5 5 0 0 0-5 5 2 2 0 0 0 2 2h10a2 2 0 0 0 2-2 5 5 0 0 0-5-5Z M17 15a5 5 0 0 1 5 5 2 2 0 0 1-2 2h-1.5",
+  megaphone: "M14.926 3.508C12.73 2.43 9.957 5.067 7.5 5.25c-1.1.082-2.143.03-3.12.444C2.29 6.581 2.002 8.637 2 11c0 2.364.29 4.419 2.38 5.306.977.414 2.02.362 3.12.444 2.457.183 5.23 2.82 7.426 1.742C16.952 17.497 16.999 14.69 17 11c0-3.69-.048-6.497-2.074-7.492 M7.5 17l.5 4.5 M20 9v4",
+  pulse: "M3 12h4l3-8 4 16 3-8h4",
+  link: "M10 14a4.5 4.5 0 0 0 6.364 0l3-3a4.5 4.5 0 0 0-6.364-6.364l-1 1 M14 10a4.5 4.5 0 0 0-6.364 0l-3 3a4.5 4.5 0 0 0 6.364 6.364l1-1",
+  gear: "M15.52 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z M21.318 7.141l-.494-.856c-.373-.648-.56-.972-.878-1.101-.317-.13-.676-.027-1.395.176l-1.22.344c-.459.106-.94.046-1.358-.17l-.337-.194a2 2 0 0 1-.788-.967l-.334-.998c-.22-.66-.33-.99-.591-1.178-.261-.19-.609-.19-1.303-.19h-1.115c-.694 0-1.041 0-1.303.19-.261.188-.37.518-.59 1.178l-.334.998a2 2 0 0 1-.789.967l-.337.195c-.418.215-.9.275-1.358.17l-1.22-.345c-.719-.203-1.078-.305-1.395-.176-.318.129-.505.453-.878 1.1l-.493.857c-.35.608-.525.911-.491 1.234.034.324.268.584.736 1.105l1.031 1.153c.252.319.431.875.431 1.375s-.179 1.056-.43 1.375l-1.032 1.152c-.468.521-.702.782-.736 1.105s.14.627.49 1.234l.494.857c.373.647.56.971.878 1.1s.676.028 1.395-.176l1.22-.344c.459-.105.94-.045 1.359.17l.336.194c.36.23.636.57.788.968l.334.997c.22.66.33.99.591 1.18.262.188.609.188 1.303.188h1.115c.694 0 1.042 0 1.303-.189s.371-.519.59-1.179l.335-.997c.152-.399.428-.738.788-.968l.336-.194c.42-.215.9-.276 1.36-.17l1.22.344c.718.204 1.077.306 1.394.177.318-.13.505-.454.878-1.101l.493-.857c.35-.607.525-.91.491-1.234s-.268-.584-.736-1.105l-1.031-1.152c-.252-.32-.431-.875-.431-1.375s.179-1.056.43-1.375l1.032-1.153c.468-.52.702-.781.736-1.105s-.14-.626-.49-1.234Z",
+  micOff: "M8.157 4.157A4.5 4.5 0 0 1 16.5 6.5v5q-.001.467-.092.908M7.5 7.5v4a4.5 4.5 0 0 0 7.422 3.422M2 2l20 20M12 19h-.417A7.18 7.18 0 0 1 4.5 13m7.5 6h.417a7.17 7.17 0 0 0 4.77-1.813M12 19v3m7.5-9a7.2 7.2 0 0 1-.597 1.903",
+  headOff: "M8.977 19.604l-1.738-4.991c-.186-.466-.777-.7-1.264-.583a2.9 2.9 0 0 0-1.828 3.66l.438 1.326a2.88 2.88 0 0 0 3.643 1.836c.461-.196.876-.762.749-1.248 M3 3l18 18M16.206 16.207l-1.182 3.398c-.128.485.287 1.051.748 1.247a2.877 2.877 0 0 0 3.53-1.549M3.915 17C3.415 15.5 3 13.437 3 12a8.97 8.97 0 0 1 2.636-6.364m2.321-1.679A9 9 0 0 1 21 12c0 1.224-.301 2.903-.7 4.3",
+  trash: "M19.5 5.5l-.62 10.025c-.158 2.561-.237 3.842-.88 4.763a4 4 0 0 1-1.2 1.128c-.957.584-2.24.584-4.806.584-2.57 0-3.855 0-4.814-.585a4 4 0 0 1-1.2-1.13c-.642-.922-.72-2.205-.874-4.77L4.5 5.5 M3 5.5h18m-4.944 0-.683-1.408c-.453-.936-.68-1.403-1.071-1.695a2 2 0 0 0-.275-.172C13.594 2 13.074 2 12.035 2c-1.066 0-1.599 0-2.04.234a2 2 0 0 0-.278.18c-.395.303-.616.788-1.058 1.757L8.053 5.5",
+  send: "M21.048 3.053C18.87.707 2.486 6.453 2.5 8.55c.015 2.379 6.398 3.11 8.167 3.607 1.064.299 1.349.604 1.594 1.72 1.111 5.052 1.67 7.566 2.94 7.622 2.027.09 7.972-16.158 5.847-18.446 M11.5 12.5l3.5-3.5",
+  key: "M15.5 14.5a6 6 0 1 0-5.2-3l-7.3 7.3V22h3.2v-2h2v-2h2l1.3-1.3a6 6 0 0 0 4-2.2 M17.5 6.5h.01",
+  ban: "M5.636 5.636l12.728 12.728M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10Z",
+  plug: "M12 22v-5 M9 8V2 M15 8V2 M18 8v5a6 6 0 0 1-12 0V8z",
+  logout: "M15 17.625c-.074 1.852-1.617 3.424-3.684 3.374-.481-.012-1.076-.18-2.265-.515-2.861-.807-5.345-2.164-5.941-5.203C3 14.723 3 13.583 3 11.302v-.604c0-2.281 0-3.42.11-3.979.596-3.04 3.08-4.396 5.941-5.203 1.19-.335 1.784-.503 2.265-.515 2.067-.05 3.61 1.522 3.684 3.374 M21 12H10m11 0c0-.7-1.994-2.008-2.5-2.5M21 12c0 .7-1.994 2.008-2.5 2.5",
+  plus: "M12 5v14M5 12h14",
+  edit: "M16.214 4.982l1.402-1.401a1.982 1.982 0 0 1 2.803 2.803l-1.401 1.402m-2.804-2.804-5.234 5.234c-1.045 1.046-1.568 1.568-1.924 2.205S8.342 14.561 8 16c1.438-.342 2.942-.7 3.579-1.056s1.16-.879 2.205-1.924l5.234-5.234m-2.804-2.804 2.804 2.804 M21 12c0 4.243 0 6.364-1.318 7.682S16.242 21 12 21s-6.364 0-7.682-1.318S3 16.242 3 12s0-6.364 1.318-7.682S7.758 3 12 3",
+};
+const ic = (name, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[name]}"/></svg>`;
+const FACE = `<svg viewBox="14 28 228 228" aria-hidden="true"><path fill="#0A0B12E0" fill-rule="evenodd" d="M 84 78 L 172 78 C 181 78 187 81 193 88 L 226 124 C 237 136 237 148 226 159 L 210 175 C 199 186 185 186 175 176 L 166 167 C 162 163 157 161 150 161 L 106 161 C 99 161 94 163 90 167 L 81 176 C 71 186 57 186 46 175 L 30 159 C 19 148 19 136 30 124 L 63 88 C 69 81 75 78 84 78 Z M 68 126 C 70 113 78 104 89 104 C 102 103 112 112 115 125 C 117 132 112 135 107 131 C 101 126 96 122 91 122 C 85 122 80 126 75 131 C 70 135 67 132 68 126 Z M 188 126 C 186 113 178 104 167 104 C 154 103 144 112 141 125 C 139 132 144 135 149 131 C 155 126 160 122 165 122 C 171 122 176 126 181 131 C 186 135 189 132 188 126 Z"/></svg>`;
+// a person's colour, the same as in the player
+const TINTS = ["#FF7AA8", "#F3B96B", "#55DCC8", "#A99BFF", "#64A9FF", "#FFB0CB", "#F7985E", "#9BE07A", "#E58BF0"];
+const tint = id => TINTS[Math.abs(id) % TINTS.length];
+const av = (id, cls = "", online = false) => `<span class="av ${cls}" style="background:${tint(id)}">${FACE}${online ? '<i class="on"></i>' : ""}</span>`;
+
+// ---------- time ----------
+const now = () => Math.floor(Date.now() / 1000);
+function ago(at) {
+  const d = now() - at;
+  if (d < 45) return t("justNow");
+  const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+  if (d < 3600) return rtf.format(-Math.round(d / 60), "minute");
+  if (d < 86400) return rtf.format(-Math.round(d / 3600), "hour");
+  return rtf.format(-Math.round(d / 86400), "day");
+}
+function span(secs) {
+  const m = Math.max(1, Math.round(secs / 60));
+  const f = (n, u) => new Intl.NumberFormat(locale(), { style: "unit", unit: u, unitDisplay: "short" }).format(n);
+  return m < 60 ? f(m, "minute") : f(Math.floor(m / 60), "hour") + (m % 60 ? " " + f(m % 60, "minute") : "");
+}
+const clock = at => new Date(at * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+const date = at => new Date(at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
+const bytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
+const midnight = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return Math.floor(d / 1000); };
+
+// ---------- talking to the box ----------
 async function api(path, method = "GET", body) {
-  const r = await fetch(path, { method, headers: { "x-owner": KEY, "content-type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(path, { method, headers: { "x-owner": KEY, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error(r.status);
   return r.status === 204 ? null : r.json();
 }
-function toast(text) { const e = $("toast"); e.textContent = text; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 2500); }
-
-function setLang(l) {
-  lang = l; localStorage.setItem("lang", l);
-  document.documentElement.lang = l; document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
-  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
-  document.querySelectorAll("[data-ph]").forEach(e => e.placeholder = t(e.dataset.ph));
-  $("lang").value = l;
-  if (last) draw(last);
-  if (lastLink) drawLink(lastLink);
+function toast(text, bad) {
+  const e = $("toast"); e.textContent = text; e.className = "toast show" + (bad ? " bad" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => e.className = "toast", 2600);
+}
+async function act(p, ok = t("done")) {
+  try { const r = await p; toast(ok); await refresh(); return r; } catch (e) { toast(t("failed"), true); await refresh(); }
+}
+// our own dialog instead of the browser's: confirm, or ask for a value
+function ask({ title, text = "", input = null, yes = t("yes"), danger = false }) {
+  return new Promise(done => {
+    const d = $("dlg"), i = $("dlg-input");
+    $("dlg-title").textContent = title; $("dlg-text").textContent = text; $("dlg-text").hidden = !text;
+    i.hidden = input === null; i.value = input?.value || ""; i.placeholder = input?.placeholder || ""; i.inputMode = input?.numeric ? "numeric" : "text";
+    i.maxLength = input?.max || 40;
+    $("dlg-yes").textContent = yes; $("dlg-yes").className = "btn " + (danger ? "solid-danger" : "primary");
+    $("dlg-no").textContent = t("cancel");
+    d.onclose = () => done(d.returnValue === "yes" ? (input === null ? true : i.value.trim()) : null);
+    d.returnValue = ""; d.showModal(); (input === null ? $("dlg-no") : i).focus();
+  });
 }
 
-function draw(s) {
-  last = s;
-  $("cafe").textContent = s.cafe;
-  document.title = s.cafe === "Zrzur Café" ? s.cafe : s.cafe + " · Zrzur Café";
-  if (document.activeElement !== $("cafe-name")) $("cafe-name").value = s.cafe;
-  $("voice").innerHTML = `<span class="dot" style="background:${s.voice_up ? "var(--ok)" : "var(--warn)"}"></span>${esc(s.voice_up ? t("voiceOn") : t("voiceOff"))}`;
-  const online = s.pcs.filter(p => p.user).length;
-  $("count").textContent = t("online")(online);
-  $("net").textContent = t("net");
-  const roomName = id => (s.rooms.find(r => r.id === id) || {}).name;
-  const muted = new Set(s.users.filter(u => u.owner_muted).map(u => u.id));
-  const pcs = [...s.pcs].sort((a, b) => (a.pc || "").localeCompare(b.pc || "", undefined, { numeric: true }));
-  $("hall").innerHTML = pcs.length ? pcs.map(p => `
-    <div class="pc ${p.user ? "" : "free"}">
-      <div class="name">${esc(p.pc || "PC")}</div>
-      <div class="who">${p.user ? esc(p.user.name) : esc(t("free"))}</div>
-      <div class="where">${p.voice ? "🔊 " + esc(roomName(p.voice)) : esc(t("notIn"))}${p.user && muted.has(p.user.id) ? " · " + esc(t("muted")) : ""}</div>
-      ${p.user ? `<div class="form" style="margin-top:8px">
-        <button class="${muted.has(p.user.id) ? "on" : ""}" onclick="mute(${p.user.id}, ${!muted.has(p.user.id)})">${esc(muted.has(p.user.id) ? t("unmute") : t("mute"))}</button>
-        <button class="danger" onclick="kick(${p.user.id})">${esc(t("kick"))}</button></div>` : ""}
-    </div>`).join("") : `<div class="empty">${esc(t("noPcs"))}</div>`;
-  $("rooms").innerHTML = s.rooms.map(r => `
-    <div class="row"><div class="n"><b>${esc(r.name)}</b>
-      <div class="voice">${r.voice.map(v => `<span>${esc(v.user.name)}${v.muted ? " · " + esc(t("muted")) : ""}</span>`).join("")}</div></div>
-      <button onclick="renameRoom(${r.id})">${esc(t("rename"))}</button>
-      <button class="danger" onclick="deleteRoom(${r.id})">${esc(t("del"))}</button></div>`).join("");
-  const sel = $("ann-pc"), keep = sel.value;
-  sel.innerHTML = `<option value="">${esc(t("all"))}</option>` + pcs.filter(p => p.pc).map(p => `<option>${esc(p.pc)}</option>`).join("");
-  sel.value = keep;
-  const q = $("search").value.trim().toLowerCase();
-  const users = s.users.filter(u => !q || u.name.toLowerCase().includes(q));
-  $("users").innerHTML = users.length ? users.map(u => `
-    <div class="row"><div class="n">${esc(u.name)} ${u.banned ? `<span class="sub">· ${esc(t("banned"))}</span>` : ""}</div>
-      <button onclick="ban(${u.id}, ${!u.banned})">${esc(u.banned ? t("unban") : t("ban"))}</button>
-      <button onclick="pin(${u.id})">${esc(t("pin"))}</button>
-      <button class="danger" onclick="del(${u.id})">${esc(t("del"))}</button></div>`).join("") : `<div class="empty">${esc(t("noUsers"))}</div>`;
+// ---------- state ----------
+let S = null, Z = null, page = "overview", roomOpen = null, roomMsgs = null, userFilter = "all", actFilter = "all";
+const PAGES = [
+  ["overview", "grid"], ["hall", "pc"], ["rooms", "hash"], ["accounts", "users"],
+  ["announce", "megaphone"], ["activity", "pulse"], ["link", "link"], ["settings", "gear"],
+];
+const userName = id => (S?.users.find(u => u.id === id) || {}).name || "";
+const roomName = id => (S?.rooms.find(r => r.id === id) || {}).name || "";
+
+function drawSide() {
+  $("cafe").textContent = S ? S.cafe : "Zrzur Café";
+  document.title = (S && S.cafe !== "Zrzur Café" ? S.cafe + " · " : "") + "Zrzur Café";
+  const counts = S ? { hall: S.stats.online, accounts: S.stats.accounts } : {};
+  setHTML($("pages"), PAGES.map(([p, i], n) => (n === 4 ? `<div class="cat">${esc(t("manage"))}</div>` : "") +
+    `<a class="page ${p === page ? "on" : ""}" href="#${p}" ${p === page ? 'aria-current="page"' : ""}>${ic(i)}<span>${esc(t(p))}</span>${counts[p] ? `<span class="count">${counts[p]}</span>` : ""}</a>`).join(""));
+  const up = S?.voice_up;
+  $("voice").style.color = up ? "var(--mint)" : "var(--apricot)";
+  $("voice").innerHTML = `<span class="bars">${[40, 70, 100].map(h => `<i style="height:${h}%;opacity:${up ? 1 : .5}"></i>`).join("")}</span>${esc(up ? t("voiceOn") : t("voiceOff"))}`;
+  const linkOn = Z && Z.token;
+  $("net").innerHTML = `${ic(linkOn ? "link" : "plug", "s")}<span>${esc(linkOn ? t("netUsed", { d: bytes(Z.net_today) }) : t("zeroNet"))}</span>`;
 }
 
-const bytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
-let lastLink = null;
-function drawLink(z) {
-  lastLink = z;
-  const st = z.status, on = !!z.token;
-  const dot = !on ? "var(--muted, #888)" : st.online ? "var(--ok)" : "var(--warn)";
-  const words = !on ? t("linkNone") : st.online ? t("linkOn")(st.bot) : t("linkDown");
-  $("link-status").innerHTML = `<span class="dot" style="background:${dot}"></span>${esc(words)}` +
-    (on && z.waiting ? " · " + esc(t("waiting")(z.waiting)) : "");
-  $("link-status").title = on && !st.online ? st.error : "";
-  $("link-off").style.display = on ? "" : "none";
-  if (document.activeElement !== $("link-token")) { $("link-token").value = ""; $("link-token").placeholder = on ? t("token") + " " + z.token : t("token"); }
-  // with the link on, the header says how much internet it used today
-  $("net").textContent = on ? t("netUsed")(bytes(z.net_today)) : t("net");
-  $("link-api").placeholder = z.default_api; $("link-events").placeholder = z.default_events;
-  if (document.activeElement !== $("link-api")) $("link-api").value = z.api;
-  if (document.activeElement !== $("link-events")) $("link-events").value = z.events;
-  const rooms = last ? last.rooms : [];
-  const linked = Object.fromEntries(z.links.map(l => [l.room, l.channel]));
-  const editing = document.activeElement && document.activeElement.dataset.room;
-  if (on && !editing) {
-    $("link-rooms").innerHTML = rooms.map(r => `
-      <form class="row form" onsubmit="linkRoom(event, ${r.id})">
-        <div class="n">${esc(r.name)}</div>
-        <input data-room="${r.id}" dir="ltr" maxlength="26" spellcheck="false" style="width:16em;font-family:monospace"
-          placeholder="${esc(t("channel"))}" value="${esc(linked[r.id] || "")}">
-        <button>${esc(t("save"))}</button></form>`).join("");
-  } else if (!on) $("link-rooms").innerHTML = "";
+function stat(icon, tone, value, label) {
+  return `<div class="stat"><div class="ic ${tone}">${ic(icon)}</div><div><div class="v">${value}</div><div class="l">${esc(label)}</div></div></div>`;
 }
+
+function pcCard(p) {
+  const u = p.user;
+  const where = p.voice ? `<div class="where">${ic("speaker", "s")}${esc(roomName(p.voice))}</div>` : `<div class="where no">${esc(u ? t("notInVoice") : t("waitingSign"))}</div>`;
+  const state = u ? `<span class="state">${p.owner_muted ? ic("micOff", "s") : ""}${p.deafened ? ic("headOff", "s") : ""}</span>` : "";
+  const flags = u && (p.owner_muted || p.muted || p.deafened)
+    ? `<div class="chips">${p.owner_muted ? `<span class="pill coral">${esc(t("mutedByYou"))}</span>` : p.muted ? `<span class="pill">${esc(t("micOff"))}</span>` : ""}${p.deafened ? `<span class="pill">${esc(t("soundOff"))}</span>` : ""}</div>` : "";
+  return `<div class="pc ${u ? "" : "free"}">
+    <div class="head"><span class="lamp ${u ? "on" : ""}"></span>${esc(p.pc)}${u && p.since ? `<span class="time">${esc(t("forTime", { d: span(now() - p.since) }))}</span>` : ""}</div>
+    <div class="body">${u ? av(u.id, "l", true) : `<span class="av l" style="background:var(--raised)"></span>`}
+      <div style="min-width:0;flex:1"><div class="n" style="font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${u ? esc(u.name) : esc(t("free"))}</div>${where}</div>${state}</div>
+    ${flags}
+    ${u ? `<div class="acts">
+      <button class="btn sm ${p.owner_muted ? "on" : ""}" onclick="mute(${u.id}, ${!p.owner_muted})">${ic("micOff", "s")}${esc(p.owner_muted ? t("unmute") : t("mute"))}</button>
+      <button class="btn sm" onclick="announceTo('${esc(p.pc)}')">${ic("megaphone", "s")}${esc(t("messagePc"))}</button>
+      <button class="btn sm danger" onclick="kick(${u.id})">${ic("logout", "s")}${esc(t("kick"))}</button></div>` : ""}
+  </div>`;
+}
+
+const sortedPcs = () => [...S.pcs].sort((a, b) => (!!b.user - !!a.user) || (a.pc || "").localeCompare(b.pc || "", undefined, { numeric: true }));
+
+function activityRow(a) {
+  const tone = { signin: "t-mint", signup: "t-mint", voice_join: "t-mint", signout: "t-plain", left: "t-plain", voice_leave: "t-plain",
+    kicked: "t-coral", banned: "t-coral", account_deleted: "t-coral", deleted: "t-coral", cleared: "t-coral", room_deleted: "t-coral",
+    muted: "t-apricot", announce: "t-accent" }[a.kind] || "t-plain";
+  const icon = { signin: "users", signup: "plus", signout: "logout", left: "logout", voice_join: "speaker", voice_leave: "speaker",
+    kicked: "logout", banned: "ban", unbanned: "ban", muted: "micOff", unmuted: "micOff", announce: "megaphone", deleted: "trash",
+    cleared: "trash", pin: "key", room_added: "hash", room_renamed: "edit", room_deleted: "trash", account_deleted: "trash", cafe_renamed: "edit" }[a.kind] || "pulse";
+  const text = W["k_" + a.kind] ? t("k_" + a.kind, { n: esc(a.name), pc: esc(a.pc), d: esc(a.detail) }) : esc(a.kind);
+  return `<div class="act"><div class="ic ${tone}">${ic(icon, "s")}</div><div class="tx">${text}</div><div class="tm" title="${esc(date(a.at) + " " + clock(a.at))}">${esc(ago(a.at))}</div></div>`;
+}
+
+const empty = (icon, text) => `<div class="empty">${ic(icon)}${esc(text)}</div>`;
+
+// ---------- the pages ----------
+const VIEWS = {
+  overview() {
+    const st = S.stats;
+    const live = S.rooms.filter(r => r.voice.length);
+    return `<div class="stats">
+        ${stat("pc", "t-plain", st.pcs, t("stPcs"))}
+        ${stat("users", "t-mint", st.online, t("stOnline"))}
+        ${stat("speaker", "t-accent", st.in_voice, t("stVoice"))}
+        ${stat("hash", "t-apricot", st.messages_today, t("stMsgs"))}
+        ${stat("key", "t-plain", st.accounts, t("stAccounts"))}
+        ${stat("plug", st.link_on ? "t-apricot" : "t-mint", st.link_on ? bytes(st.net_today) : "0 MB", t("stNet"))}
+      </div>
+      <div class="grid g2">
+        <div class="card"><h2>${esc(t("hall"))}<a class="more" href="#hall">${esc(t("seeAll"))}</a></h2>
+          ${S.pcs.length ? `<div class="hall">${sortedPcs().slice(0, 6).map(pcCard).join("")}</div>` : empty("pc", t("noPcs"))}</div>
+        <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+          <div class="card"><h2>${ic("speaker", "s")}${esc(t("liveVoice"))}</h2>
+            ${live.length ? live.map(r => `<div class="vroom"><div class="t">${ic("speaker", "s")}${esc(r.name)}<span class="pill mint" style="margin-inline-start:auto">${r.voice.length}</span></div>
+              <div class="people">${r.voice.map(v => `<div class="p">${av(v.user.id, "s")}<span style="flex:1">${esc(v.user.name)}</span>
+                <span class="state">${v.muted ? ic("micOff", "s") : ""}${v.deafened ? ic("headOff", "s") : ""}</span></div>`).join("")}</div></div>`).join("")
+              : empty("speaker", t("nobodyVoice"))}</div>
+          <div class="card"><h2>${ic("pulse", "s")}${esc(t("recent"))}<a class="more" href="#activity">${esc(t("seeAll"))}</a></h2>
+            ${S.activity.length ? S.activity.slice(0, 7).map(activityRow).join("") : empty("pulse", t("noActivity"))}</div>
+        </div>
+      </div>`;
+  },
+  hall() {
+    return S.pcs.length ? `<div class="hall">${sortedPcs().map(pcCard).join("")}</div>` : `<div class="card">${empty("pc", t("noPcs"))}</div>`;
+  },
+  rooms() {
+    if (roomOpen && !S.rooms.some(r => r.id === roomOpen)) roomOpen = null;
+    if (!roomOpen && S.rooms.length) { roomOpen = S.rooms[0].id; loadMessages(); }
+    const r = S.rooms.find(x => x.id === roomOpen);
+    return `<div class="rooms">
+      <div class="card" style="padding:8px">
+        ${S.rooms.map(x => `<div class="room ${x.id === roomOpen ? "on" : ""}" tabindex="0" role="button" onclick="openRoom(${x.id})" onkeydown="if(event.key==='Enter')openRoom(${x.id})">
+          ${ic("hash", "s")}<div style="flex:1;min-width:0"><div class="n">${esc(x.name)}</div>
+          <div class="d">${esc(t("msgsN", { n: x.messages }))}${x.voice.length ? " · " + esc(t("voiceN", { n: x.voice.length })) : ""}</div></div>
+          ${x.linked ? `<span title="${esc(t("linked"))}" style="color:var(--accent-text)">${ic("link", "s")}</span>` : ""}</div>`).join("")}
+        <form class="form" style="padding:8px;border-top:1px solid var(--line);margin-top:6px" onsubmit="addRoom(event)">
+          <input id="room-name" maxlength="40" required placeholder="${esc(t("roomName"))}" aria-label="${esc(t("addRoom"))}">
+          <button class="btn primary icon" title="${esc(t("add"))}" aria-label="${esc(t("add"))}">${ic("plus", "s")}</button></form>
+      </div>
+      <div class="card">${r ? `
+        <h2 style="font-size:16px;color:var(--heading)">${ic("hash")}<span>${esc(r.name)}</span>
+          ${r.linked ? `<span class="pill accent">${ic("link", "s")}${esc(t("linked"))}</span>` : ""}
+          <span style="margin-inline-start:auto;display:flex;gap:6px">
+            <button class="btn sm" onclick="renameRoom(${r.id})">${ic("edit", "s")}${esc(t("rename"))}</button>
+            <button class="btn sm danger" onclick="clearRoom(${r.id})" ${r.messages ? "" : "disabled"}>${ic("trash", "s")}${esc(t("clearChat"))}</button>
+            <button class="btn sm danger" onclick="deleteRoom(${r.id})">${ic("trash", "s")}${esc(t("del"))}</button></span></h2>
+        ${r.voice.length ? `<div class="chips" style="margin-bottom:10px">${r.voice.map(v => `<span class="pill mint">${ic("speaker", "s")}${esc(v.user.name)}</span>`).join("")}</div>` : ""}
+        <div class="msgs" id="msgs">${drawMessages()}</div>` : empty("hash", t("pickRoom"))}
+      </div></div>`;
+  },
+  accounts() {
+    const q = ($("user-q")?.value || "").trim().toLowerCase();
+    const list = S.users.filter(u => (!q || u.name.toLowerCase().includes(q)) &&
+      (userFilter === "all" || (userFilter === "online" && u.pc) || (userFilter === "banned" && u.banned)))
+      .sort((a, b) => (!!b.pc - !!a.pc) || (b.last_seen || 0) - (a.last_seen || 0));
+    const chip = (f, label) => `<button class="chip ${userFilter === f ? "on" : ""}" onclick="setUserFilter('${f}')">${esc(label)}</button>`;
+    return `<div class="card">
+      <div class="form" style="margin-bottom:12px"><input id="user-q" placeholder="${esc(t("search"))}" aria-label="${esc(t("search"))}" oninput="redrawKeep('user-q')" value="${esc(q)}">
+        <div class="chips">${chip("all", t("fAll"))}${chip("online", t("fOnline"))}${chip("banned", t("fBanned"))}</div></div>
+      ${list.length ? `<div style="overflow:auto"><table><thead><tr><th>${esc(t("colName"))}</th><th>${esc(t("colStatus"))}</th><th>${esc(t("colCreated"))}</th><th>${esc(t("colMessages"))}</th><th></th></tr></thead><tbody>
+        ${list.map(u => `<tr>
+          <td><div style="display:flex;gap:10px;align-items:center">${av(u.id, "", !!u.pc)}<b style="font-weight:600">${esc(u.name)}</b></div></td>
+          <td>${u.banned ? `<span class="pill coral">${ic("ban", "s")}${esc(t("banned"))}</span>`
+            : u.pc ? `<span class="pill mint"><span class="dot"></span>${esc(t("onlineAt", { pc: u.pc }))}</span>`
+            : `<span style="color:var(--sec)">${esc(u.last_seen ? t("lastSeen", { t: ago(u.last_seen) }) : t("never"))}</span>`}
+            ${u.owner_muted ? `<span class="pill apricot">${esc(t("mutedByYou"))}</span>` : ""}</td>
+          <td class="num">${esc(date(u.created))}</td>
+          <td class="num">${u.messages}</td>
+          <td class="acts">
+            ${u.pc ? `<button class="btn sm ${u.owner_muted ? "on" : ""}" onclick="mute(${u.id}, ${!u.owner_muted})">${esc(u.owner_muted ? t("unmute") : t("mute"))}</button>
+              <button class="btn sm" onclick="kick(${u.id})">${esc(t("kick"))}</button>` : ""}
+            <button class="btn sm" onclick="pin(${u.id})">${esc(t("pin"))}</button>
+            <button class="btn sm ${u.banned ? "on" : "danger"}" onclick="ban(${u.id}, ${!u.banned})">${esc(u.banned ? t("unban") : t("ban"))}</button>
+            <button class="btn sm ghost icon" title="${esc(t("del"))}" aria-label="${esc(t("del"))}" onclick="del(${u.id})">${ic("trash", "s")}</button></td>
+        </tr>`).join("")}</tbody></table></div>` : empty("users", S.users.length ? t("noMatch") : t("noUsers"))}
+    </div>`;
+  },
+  announce() {
+    const sent = S.activity.filter(a => a.kind === "announce");
+    const pcs = sortedPcs().filter(p => p.pc);
+    return `<div class="grid g2">
+      <div class="card"><h2>${ic("megaphone", "s")}${esc(t("announce"))}</h2>
+        <form onsubmit="sendAnnouncement(event)" style="display:flex;flex-direction:column;gap:12px">
+          <textarea id="ann-text" maxlength="500" required placeholder="${esc(t("annText"))}" aria-label="${esc(t("annText"))}">${esc(annDraft)}</textarea>
+          <div class="form"><label class="f" style="flex:1">${esc(t("to"))}
+            <select id="ann-pc">${`<option value="">${esc(t("allPcs"))}</option>` + pcs.map(p => `<option ${annTarget === p.pc ? "selected" : ""}>${esc(p.pc)}</option>`).join("")}</select></label>
+            <button class="btn primary" style="align-self:flex-end;height:40px">${ic("send", "s")}${esc(t("send"))}</button></div>
+        </form>
+        <h2 style="margin-top:18px">${esc(t("quick"))}</h2>
+        <div class="chips">${["q1", "q2", "q3"].map(q => `<button class="chip" onclick="useQuick('${q}')">${esc(t(q))}</button>`).join("")}</div>
+      </div>
+      <div class="card"><h2>${esc(t("history"))}</h2>${sent.length ? sent.slice(0, 20).map(activityRow).join("") : empty("megaphone", t("noAnn"))}</div>
+    </div>`;
+  },
+  activity() {
+    const groups = { people: ["signin", "signup", "signout", "left"], voice: ["voice_join", "voice_leave"] };
+    const list = S.activity.filter(a => actFilter === "all" || (groups[actFilter] ? groups[actFilter].includes(a.kind) : !groups.people.includes(a.kind) && !groups.voice.includes(a.kind)));
+    const chip = (f, label) => `<button class="chip ${actFilter === f ? "on" : ""}" onclick="setActFilter('${f}')">${esc(label)}</button>`;
+    return `<div class="card"><div class="chips" style="margin-bottom:10px">${chip("all", t("fAll"))}${chip("people", t("fPeople"))}${chip("voice", t("fVoice"))}${chip("you", t("fYou"))}</div>
+      ${list.length ? list.map(activityRow).join("") : empty("pulse", t("noActivity"))}</div>`;
+  },
+  link() {
+    if (!Z) return "";
+    const st = Z.status, on = !!Z.token;
+    const linked = Object.fromEntries(Z.links.map(l => [l.room, l.channel]));
+    return `<div class="card"><h2>${ic("link", "s")}${esc(t("link"))}</h2>
+        <p class="hint" style="margin-bottom:12px">${esc(t("linkHelp"))}</p>
+        <div style="margin-bottom:12px"><span class="pill ${!on ? "" : st.online ? "mint" : "apricot"}" title="${esc(on && !st.online ? st.error || "" : "")}"><span class="dot"></span>${esc(!on ? t("linkNone") : st.online ? t("linkOn", { n: st.bot || "" }) : t("linkDown"))}</span>
+          ${on && Z.waiting ? `<span class="pill apricot">${esc(t("waiting", { n: Z.waiting }))}</span>` : ""}
+          ${on ? `<span class="pill">${esc(t("netUsed", { d: bytes(Z.net_today) }))}</span>` : ""}</div>
+        <form class="form" onsubmit="saveToken(event)">
+          <input id="link-token" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="${esc(t("token") + (on ? " " + Z.token : ""))}" aria-label="${esc(t("token"))}">
+          <button class="btn primary">${esc(t("save"))}</button>
+          ${on ? `<button type="button" class="btn danger" onclick="linkOff()">${esc(t("linkOff"))}</button>` : ""}</form>
+        <details style="margin-top:12px"><summary style="cursor:pointer;color:var(--sec)">${esc(t("advanced"))}</summary>
+          <form class="form" style="margin-top:8px" onsubmit="saveUrls(event)">
+            <input id="link-api" maxlength="200" spellcheck="false" dir="ltr" placeholder="${esc(Z.default_api)}" value="${esc(Z.api)}">
+            <input id="link-events" maxlength="200" spellcheck="false" dir="ltr" placeholder="${esc(Z.default_events)}" value="${esc(Z.events)}">
+            <button class="btn">${esc(t("save"))}</button></form></details>
+      </div>
+      ${on ? `<div class="card"><h2>${esc(t("roomsLinks"))}</h2>${S.rooms.map(r => `
+        <form class="row form" onsubmit="linkRoom(event, ${r.id})">${ic("hash", "s")}<div class="who"><div class="n">${esc(r.name)}</div></div>
+          <input data-room="${r.id}" dir="ltr" maxlength="26" spellcheck="false" style="width:18em;font-family:ui-monospace,monospace" placeholder="${esc(t("channel"))}" value="${esc(linked[r.id] || "")}">
+          <button class="btn sm">${esc(t("save"))}</button></form>`).join("")}</div>` : ""}`;
+  },
+  settings() {
+    return `<div class="grid g2"><div class="card"><h2>${esc(t("cafeName"))}</h2>
+        <form class="form" onsubmit="renameCafe(event)"><input id="cafe-name" maxlength="40" required value="${esc(S.cafe)}" aria-label="${esc(t("cafeName"))}">
+          <button class="btn primary">${esc(t("save"))}</button></form>
+        <p class="hint" style="margin-top:8px">${esc(t("cafeNameHint"))}</p></div>
+      <div class="card"><h2>${esc(t("about"))}</h2><p class="hint" style="font-size:13.5px;line-height:1.7">${esc(t("aboutText"))}</p></div></div>`;
+  },
+};
+
+function drawMessages() {
+  if (!roomMsgs) return "";
+  if (!roomMsgs.length) return empty("hash", t("noMessages"));
+  let last = null;
+  return roomMsgs.map(m => {
+    const head = !last || last.author.id !== m.author.id || m.at - last.at > 300;
+    last = m;
+    const remote = m.author.id < 0;
+    return `<div class="msg" style="${head ? "margin-top:10px" : ""}">
+      ${head ? av(remote ? 0 : m.author.id) : `<span style="width:32px;flex:none"></span>`}
+      <div class="body">${head ? `<div class="meta"><span class="a" style="color:${remote ? "var(--sec)" : tint(m.author.id)}">${esc(m.author.name)}</span><span class="tm">${esc(clock(m.at))} · ${esc(date(m.at))}</span></div>` : ""}
+        <div class="tx">${esc(m.text)}</div></div>
+      <button class="btn sm danger icon del" title="${esc(t("del"))}" aria-label="${esc(t("del"))}" onclick="delMsg(${m.id})">${ic("trash", "s")}</button></div>`;
+  }).join("");
+}
+
+// put new HTML in place by changing only what differs, so a button under the
+// owner's pointer stays the same element (hover and clicks survive a refresh)
+function morph(from, to) {
+  const a = [...from.childNodes], b = [...to.childNodes];
+  b.forEach((n, i) => {
+    const o = a[i];
+    if (!o) return from.appendChild(n);
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) return from.replaceChild(n, o);
+    if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+    for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+    for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+    morph(o, n);
+  });
+  for (let i = a.length - 1; i >= b.length; i--) a[i].remove();
+}
+function setHTML(el, html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  morph(el, tpl.content);
+}
+
+// redraw without losing what the owner is typing or where they scrolled
+function draw() {
+  if (!S) return;
+  drawSide();
+  $("title").textContent = t(page);
+  $("subtitle").textContent = t(page + "Sub");
+  const active = document.activeElement;
+  // a field in use (typing) is not redrawn under the owner's fingers
+  if (active && active.closest && active.closest("#view") && /INPUT|TEXTAREA|SELECT/.test(active.tagName) && !draw.force) return;
+  draw.force = false;
+  if (page === "announce") { annDraft = $("ann-text")?.value ?? annDraft; annTarget = $("ann-pc")?.value ?? annTarget; }
+  const msgs = $("msgs"), keepScroll = msgs ? msgs.scrollHeight - msgs.scrollTop : null;
+  // a new page starts fresh (no field of the last page is reused)
+  if (draw.page !== page || draw.room !== roomOpen) $("view").innerHTML = VIEWS[page]();
+  else setHTML($("view"), VIEWS[page]());
+  draw.page = page; draw.room = roomOpen;
+  const m2 = $("msgs");
+  if (m2) m2.scrollTop = keepScroll === null ? m2.scrollHeight : m2.scrollHeight - keepScroll;
+}
+let annDraft = "", annTarget = "";
+window.redrawKeep = id => { const el = $(id), pos = el.selectionStart; draw.force = true; draw(); const n = $(id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+
+async function refresh() {
+  try { S = await api("/api/state?today=" + midnight()); } catch (e) {}
+  try { Z = await api("/api/zrzur"); } catch (e) {}
+  if (page === "rooms" && roomOpen) await loadMessages(false);
+  // only when something changed (or the "minutes ago" moved on)
+  const key = JSON.stringify([S, Z, roomMsgs, Math.floor(Date.now() / 30000)]);
+  if (key === refresh.last) return;
+  refresh.last = key;
+  draw();
+}
+async function loadMessages(redraw = true) {
+  if (!roomOpen) return;
+  try { roomMsgs = (await api(`/api/rooms/${roomOpen}/messages`)).messages; } catch (e) { roomMsgs = []; }
+  if (redraw) { draw.force = true; draw(); }
+}
+
+// ---------- what the buttons do ----------
+window.openRoom = id => { roomOpen = id; roomMsgs = null; draw.force = true; draw(); loadMessages(); };
+window.setUserFilter = f => { userFilter = f; draw.force = true; draw(); };
+window.setActFilter = f => { actFilter = f; draw.force = true; draw(); };
+window.mute = (id, on) => act(api(`/api/users/${id}/mute`, "POST", { on }));
+window.kick = async id => { if (await ask({ title: t("sureKick", { n: userName(id) }), text: t("sureKickText"), yes: t("kick"), danger: true })) act(api(`/api/users/${id}/kick`, "POST")); };
+window.ban = async (id, on) => {
+  if (on && !(await ask({ title: t("sureBan", { n: userName(id) }), text: t("sureBanText"), yes: t("ban"), danger: true }))) return;
+  act(api(`/api/users/${id}/ban`, "POST", { on }));
+};
+window.pin = async id => {
+  const p = await ask({ title: t("newPinFor", { n: userName(id) }), text: t("newPinText"), input: { numeric: true, max: 8, placeholder: "••••" }, yes: t("save") });
+  if (p) act(api(`/api/users/${id}/pin`, "POST", { pin: p.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)) }));
+};
+window.del = async id => { if (await ask({ title: t("sureUser", { n: userName(id) }), text: t("sureUserText"), yes: t("del"), danger: true })) act(api(`/api/users/${id}`, "DELETE")); };
+window.renameRoom = async id => { const n = await ask({ title: t("renameRoom"), input: { value: roomName(id), max: 40 }, yes: t("save") }); if (n) act(api(`/api/rooms/${id}`, "POST", { name: n })); };
+window.deleteRoom = async id => { if (await ask({ title: t("sureRoom", { n: roomName(id) }), text: t("sureRoomText"), yes: t("del"), danger: true })) act(api(`/api/rooms/${id}`, "DELETE")); };
+window.clearRoom = async id => { if (await ask({ title: t("sureClear", { n: roomName(id) }), text: t("sureClearText"), yes: t("clearChat"), danger: true })) act(api(`/api/rooms/${id}/messages`, "DELETE")); };
+window.delMsg = async id => { if (await ask({ title: t("sureMsg"), text: t("sureMsgText"), yes: t("del"), danger: true })) act(api(`/api/messages/${id}`, "DELETE")); };
+window.addRoom = e => { e.preventDefault(); const n = $("room-name").value; $("room-name").value = ""; $("room-name").blur(); act(api("/api/rooms", "POST", { name: n })); };
+window.renameCafe = e => { e.preventDefault(); $("cafe-name").blur(); act(api("/api/cafe", "POST", { name: $("cafe-name").value })); };
+window.announceTo = pc => { annTarget = pc; location.hash = "announce"; setTimeout(() => $("ann-text")?.focus(), 50); };
+window.useQuick = q => { const el = $("ann-text"); el.value = annDraft = t(q); el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
+window.sendAnnouncement = async e => {
+  e.preventDefault();
+  const text = $("ann-text").value, pc = $("ann-pc").value || null;
+  try { const r = await api("/api/announce", "POST", { text, pc }); toast(t("sent", { n: r.reached })); annDraft = ""; annTarget = ""; $("ann-text").value = ""; $("ann-pc").value = ""; document.activeElement.blur(); draw.force = true; await refresh(); }
+  catch (err) { toast(t("failed"), true); }
+};
+window.saveToken = e => { e.preventDefault(); const v = $("link-token").value.trim(); $("link-token").value = ""; $("link-token").blur(); if (v) act(api("/api/zrzur", "POST", { token: v })); };
+window.linkOff = async () => { if (await ask({ title: t("sureOff"), text: t("sureOffText"), yes: t("linkOff"), danger: true })) act(api("/api/zrzur", "POST", { token: "" })); };
+window.saveUrls = e => { e.preventDefault(); document.activeElement.blur(); act(api("/api/zrzur", "POST", { api: $("link-api").value, events: $("link-events").value })); };
 window.linkRoom = (e, id) => {
   e.preventDefault();
   const c = e.target.querySelector("input").value.trim().toUpperCase();
-  if (c && !/^[0-9A-Z]{26}$/.test(c)) return toast("× " + t("badId"));
+  if (c && !/^[0-9A-Z]{26}$/.test(c)) return toast(t("badId"), true);
+  document.activeElement.blur();
   act(api(`/api/rooms/${id}/link`, "POST", { channel: c }));
 };
-$("link-form").onsubmit = e => {
-  e.preventDefault();
-  const v = $("link-token").value.trim();
-  if (v) act(api("/api/zrzur", "POST", { token: v }));
-  $("link-token").value = "";
-};
-$("link-off").onclick = () => { if (confirm(t("sureOff"))) act(api("/api/zrzur", "POST", { token: "" })); };
-$("link-urls").onsubmit = e => { e.preventDefault(); act(api("/api/zrzur", "POST", { api: $("link-api").value, events: $("link-events").value })); };
 
-async function refresh() {
-  try { draw(await api("/api/state")); } catch (e) {}
-  try { drawLink(await api("/api/zrzur")); } catch (e) {}
+function route() {
+  const p = location.hash.slice(1);
+  page = VIEWS[p] ? p : "overview";
+  draw.force = true; draw();
+  $("main").scrollTop = 0;
+  if (page === "rooms") loadMessages();
 }
-async function act(p) { try { await p; toast(t("done")); } catch (e) { toast("× " + e.message); } refresh(); }
-window.mute = (id, on) => act(api(`/api/users/${id}/mute`, "POST", { on }));
-window.kick = id => act(api(`/api/users/${id}/kick`, "POST"));
-window.ban = (id, on) => act(api(`/api/users/${id}/ban`, "POST", { on }));
-window.pin = id => { const p = prompt(t("newPin")); if (p) act(api(`/api/users/${id}/pin`, "POST", { pin: p.trim() })); };
-window.del = id => { if (confirm(t("sure"))) act(api(`/api/users/${id}`, "DELETE")); };
-window.renameRoom = id => { const n = prompt(t("roomNew")); if (n) act(api(`/api/rooms/${id}`, "POST", { name: n })); };
-window.deleteRoom = id => { if (confirm(t("sureRoom"))) act(api(`/api/rooms/${id}`, "DELETE")); };
-$("add-room").onsubmit = e => { e.preventDefault(); act(api("/api/rooms", "POST", { name: $("room-name").value })); $("room-name").value = ""; };
-$("rename").onsubmit = e => { e.preventDefault(); act(api("/api/cafe", "POST", { name: $("cafe-name").value })); };
-$("announce").onsubmit = async e => {
-  e.preventDefault();
-  try { const r = await api("/api/announce", "POST", { text: $("ann-text").value, pc: $("ann-pc").value || null });
-        toast(t("sent")(r.reached)); $("ann-text").value = ""; } catch (err) { toast("× " + err.message); }
-};
-$("search").oninput = () => last && draw(last);
+function setLang(l) {
+  lang = l; localStorage.setItem("lang", l);
+  document.documentElement.lang = l === "zh" ? "zh-Hans" : l; document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
+  $("lang").value = l;
+  draw.force = true; draw();
+}
+window.addEventListener("hashchange", route);
 $("lang").onchange = e => setLang(e.target.value);
 setLang(lang);
-refresh();
+refresh().then(route);
 setInterval(refresh, 2000);
 </script>
 </body>

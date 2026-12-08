@@ -27,6 +27,17 @@ fn new_salt() -> SaltString {
 }
 
 /// Who wrote a message that came from Zrzur: a negative id, the name there
+/// One account as the owner screen lists it
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Account {
+    pub id: i64,
+    pub name: String,
+    pub banned: bool,
+    pub created: i64,
+    pub last_seen: Option<i64>,
+    pub messages: i64,
+}
+
 pub fn remote_author(name: &str) -> User {
     User { id: -1, name: format!("{name} · Zrzur") }
 }
@@ -91,12 +102,25 @@ impl Db {
              CREATE TABLE IF NOT EXISTS settings (
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL
+             );
+             -- the owner screen's activity list, so it outlives a restart
+             CREATE TABLE IF NOT EXISTS activity (
+                 id INTEGER PRIMARY KEY,
+                 at INTEGER NOT NULL,
+                 kind TEXT NOT NULL,
+                 name TEXT NOT NULL,
+                 pc TEXT NOT NULL,
+                 detail TEXT NOT NULL
              );",
         )?;
         // later columns (an older box's file gets them on start)
         let has_settings: bool = conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('users') WHERE name = 'settings'", [], |r| r.get(0))?;
         if !has_settings {
             conn.execute_batch("ALTER TABLE users ADD COLUMN settings TEXT")?;
+        }
+        let has_seen: bool = conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('users') WHERE name = 'last_seen'", [], |r| r.get(0))?;
+        if !has_seen {
+            conn.execute_batch("ALTER TABLE users ADD COLUMN last_seen INTEGER")?;
         }
         let db = Db { conn };
         if db.rooms()?.is_empty() {
@@ -187,6 +211,24 @@ impl Db {
         let mut st = self.conn.prepare("SELECT id, name, banned FROM users ORDER BY name")?;
         let rows = st.query_map([], |r| Ok((User { id: r.get(0)?, name: r.get(1)? }, r.get(2)?)))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Every account for the owner screen, by name
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        let mut st = self.conn.prepare(
+            "SELECT u.id, u.name, u.banned, u.created, u.last_seen, (SELECT COUNT(*) FROM messages m WHERE m.user = u.id)
+             FROM users u ORDER BY u.name",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(Account { id: r.get(0)?, name: r.get(1)?, banned: r.get(2)?, created: r.get(3)?, last_seen: r.get(4)?, messages: r.get(5)? })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The account was used now (signed in, or came back)
+    pub fn seen(&self, id: i64) -> Result<()> {
+        self.conn.execute("UPDATE users SET last_seen = ?2 WHERE id = ?1", params![id, now()])?;
+        Ok(())
     }
 
     pub fn set_banned(&self, id: i64, banned: bool) -> Result<()> {
@@ -320,9 +362,56 @@ impl Db {
         Ok(v)
     }
 
+    /// The owner removes one message; its room (to tell the players)
+    pub fn delete_message(&self, id: i64) -> Result<Option<i64>> {
+        let room: Option<i64> = self.conn.query_row("SELECT room FROM messages WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        self.conn.execute("DELETE FROM messages WHERE id = ?1", [id])?;
+        Ok(room)
+    }
+
+    /// The owner empties a room's chat
+    pub fn clear_room(&self, room: i64) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM messages WHERE room = ?1", [room])?)
+    }
+
+    /// Messages written since a moment (the owner screen's "today")
+    pub fn messages_since(&self, at: i64) -> Result<i64> {
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM messages WHERE at >= ?1", [at], |r| r.get(0))?)
+    }
+
+    /// Messages kept per room: (room, count)
+    pub fn message_counts(&self) -> Result<Vec<(i64, i64)>> {
+        let mut st = self.conn.prepare("SELECT room, COUNT(*) FROM messages GROUP BY room")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Delete all messages older than `days` (the owner's retention setting)
     pub fn drop_older_than(&self, days: i64) -> Result<usize> {
+        // the activity list names people too: it goes with the messages
+        self.conn.execute("DELETE FROM activity WHERE at < ?1", [now() - days * 86400])?;
         Ok(self.conn.execute("DELETE FROM messages WHERE at < ?1", [now() - days * 86400])?)
+    }
+
+    // ---------- the owner's activity list ----------
+
+    /// Keep one line; only the newest `keep` lines stay
+    pub fn add_activity(&self, a: &crate::hub::Activity, keep: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO activity (at, kind, name, pc, detail) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![a.at, a.kind, a.name, a.pc, a.detail],
+        )?;
+        self.conn.execute("DELETE FROM activity WHERE id <= (SELECT MAX(id) FROM activity) - ?1", [keep])?;
+        Ok(())
+    }
+
+    /// The newest `limit` lines, oldest first
+    pub fn activity(&self, limit: i64) -> Result<Vec<crate::hub::Activity>> {
+        let mut st = self.conn.prepare("SELECT at, kind, name, pc, detail FROM (SELECT * FROM activity ORDER BY id DESC LIMIT ?1) ORDER BY id")?;
+        let rows = st.query_map([limit], |r| {
+            Ok(crate::hub::Activity { at: r.get(0)?, kind: r.get(1)?, name: r.get(2)?, pc: r.get(3)?, detail: r.get(4)? })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     // ---------- the link with a Zrzur server ----------
@@ -430,6 +519,18 @@ mod tests {
         assert_eq!(db.sign_in("Nobody", "1234").unwrap(), Err(Problem::WrongNameOrPin));
         db.set_banned(u.id, true).unwrap();
         assert_eq!(db.sign_in("Abu Ali", "1234").unwrap(), Err(Problem::Banned));
+    }
+
+    #[test]
+    fn activity_is_kept_and_trimmed() {
+        let db = Db::memory().unwrap();
+        for i in 0..5 {
+            let a = crate::hub::Activity { at: i, kind: "signin".into(), name: format!("P{i}"), pc: "PC-01".into(), detail: String::new() };
+            db.add_activity(&a, 3).unwrap();
+        }
+        let names: Vec<_> = db.activity(10).unwrap().into_iter().map(|a| a.name).collect();
+        assert_eq!(names, ["P2", "P3", "P4"]);
+        assert_eq!(db.activity(2).unwrap().iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["P3", "P4"]);
     }
 
     #[test]
