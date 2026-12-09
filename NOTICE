@@ -17,10 +17,9 @@ Main libraries (each keeps its own license; Cargo.lock lists every crate):
   GNU General Public License version 3 (combined with this AGPL-3.0 work
   as both licenses allow, section 13).
 - LiveKit Rust SDK and its WebRTC build, Apache License 2.0.
-- LiveKit server (livekit-server, shipped next to the box unchanged,
-  https://github.com/livekit/livekit, release v1.13.11; on macOS built from
-  that tag's source, unchanged), Apache License 2.0; its LICENSE file is
-  shipped with it.
+- LiveKit server (livekit-server.exe, shipped next to the box unchanged,
+  https://github.com/livekit/livekit), Apache License 2.0; its LICENSE file
+  is shipped with it.
 - nnnoiseless (a Rust port of RNNoise), BSD 3-Clause License; RNNoise
   © Jean-Marc Valin, Xiph.Org Foundation.
 - deep-filter-rt (DeepFilterNet 3, © Hendrik Schröter), MIT or Apache-2.0;

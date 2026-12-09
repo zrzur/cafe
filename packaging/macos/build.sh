@@ -1,18 +1,16 @@
 #!/bin/sh
-# Build the macOS player app (.dmg) and server package (.tar.gz) on a Mac:
+# Build the macOS player app (.dmg) on a Mac:
 #   sh packaging/macos/build.sh <aarch64-apple-darwin | x86_64-apple-darwin>
-# Needs: Rust with that target, Go (for LiveKit's server, built from its
-# source at the tag below), Xcode's command line tools.
-# Out: target/macos/Zrzur-Cafe-<v>-mac-<arch>.dmg and
-#      target/macos/zrzur-cafe-server-<v>-macos-<arch>.tar.gz
+# Needs: Rust with that target, Xcode's command line tools.
+# Out: target/macos/Zrzur-Cafe-<v>-mac-<arch>.dmg
+# The café's server runs on Windows or Linux; macOS gets the player only.
 set -eu
 target=${1:-aarch64-apple-darwin}
 case $target in
-    aarch64-apple-darwin) arch=apple-silicon goarch=arm64 machine=arm64 ;;
-    x86_64-apple-darwin) arch=intel goarch=amd64 machine=x86_64 ;;
+    aarch64-apple-darwin) arch=apple-silicon ;;
+    x86_64-apple-darwin) arch=intel ;;
     *) echo "unknown target $target"; exit 1 ;;
 esac
-LIVEKIT=1.13.11
 cd "$(dirname "$0")/../.."
 repo=$(pwd)
 tdir=${CARGO_TARGET_DIR:-$repo/target}
@@ -20,7 +18,7 @@ out=$tdir/macos
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 mkdir -p "$out"
 
-cargo build --release --locked --target "$target" -p zrzur-cafe-box -p zrzur-cafe-player
+cargo build --release --locked --target "$target" -p zrzur-cafe-player
 bin=$tdir/$target/release
 
 # --- the player: Zrzur Café.app in a disk image ---
@@ -64,24 +62,4 @@ ln -s /Applications "$stage/Applications"
 dmg="$out/Zrzur-Cafe-$version-mac-$arch.dmg"
 hdiutil create -volname "Zrzur Café" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null
 
-# --- LiveKit's server, from its source at the tested release ---
-lk=$(mktemp -d)
-git clone -q --depth 1 --branch "v$LIVEKIT" https://github.com/livekit/livekit "$lk/src"
-(cd "$lk/src" && CGO_ENABLED=0 GOOS=darwin GOARCH=$goarch go build -trimpath -ldflags "-s -w" -o "$lk/livekit-server" ./cmd/server)
-codesign --force --sign - "$lk/livekit-server"
-
-# --- the server: a folder with install.sh, packed ---
-name=zrzur-cafe-server-$version-macos-$arch
-srv=$(mktemp -d)/$name
-mkdir -p "$srv"
-cp "$bin/zrzur-cafe-box" "$lk/livekit-server" "$srv/"
-codesign --force --sign - "$srv/zrzur-cafe-box"
-cp LICENSE NOTICE "$srv/"
-cp "$lk/src/LICENSE" "$srv/LIVEKIT-LICENSE"
-cp packaging/macos/server/common.sh packaging/macos/server/install.sh packaging/macos/server/uninstall.sh \
-   packaging/macos/server/run.sh packaging/macos/server/options packaging/macos/server/README.txt \
-   packaging/macos/server/com.zrzur.cafe-server.plist "$srv/"
-echo "$machine" > "$srv/ARCH"
-chmod 0755 "$srv/install.sh" "$srv/uninstall.sh" "$srv/run.sh" "$srv/zrzur-cafe-box" "$srv/livekit-server"
-tar -C "$(dirname "$srv")" -czf "$out/$name.tar.gz" "$name"
 ls -l "$out"
