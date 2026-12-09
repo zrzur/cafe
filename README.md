@@ -181,6 +181,7 @@ café room with a Zrzur channel.
 | Server, Windows 10/11 | the counter PC or any PC that stays on | `Zrzur-Cafe-Server-<version>-windows-setup.exe` |
 | Server, Linux (x86_64, systemd) | a small server or mini-PC, no screen needed | `zrzur-cafe-server_<version>_amd64.deb` (Debian 12+, Ubuntu 22.04+) or `zrzur-cafe-server-<version>-linux-x86_64.tar.gz` (`sudo ./install.sh`) |
 | App, Windows 10/11 | every gaming PC | `Zrzur-Cafe-<version>-windows-setup.exe` |
+| App, macOS 11+ | a Mac in the café | `Zrzur-Cafe-<version>-mac-apple-silicon.dmg` (M1 and newer) or `Zrzur-Cafe-<version>-mac-intel.dmg` |
 
 - **The server on Windows** runs as the service *Zrzur Café Server*. It starts
   with Windows, starts again by itself if it stops, and opens its ports to the
@@ -196,6 +197,9 @@ café room with a Zrzur channel.
   optional (the app finds the server by itself). It starts with Windows; add
   `/NOAUTOSTART` or `/NODESKTOP` to skip those. The server setup takes `/S`
   too, and `/VOICEIP=<address>` when the PC has several networks.
+- **The app on a Mac**: open the disk image and drag *Zrzur Café* to
+  Applications. Allow the microphone and the local network when it asks. The
+  server runs on Windows or Linux, not on a Mac.
 - **The owner panel from another device** (a phone, or a server with no
   screen): Settings → *Open from other devices* → set a password → On. Then
   open `http://<server address>:47802` on any device in the café. Five wrong
@@ -232,6 +236,9 @@ it is published:
 - **Linux**: the `.deb` and the `.tar.gz` on Ubuntu 24.04 and Debian 12 with
   systemd: install, a real voice call through the box, a crash and restart, an
   update that keeps the café's data, remove and purge.
+- **macOS**: the app for Apple silicon and Intel is built and tested on
+  GitHub's Macs: the tests, its signature, and the app opened against a box
+  (sign-in, rooms, chat, settings).
 - **Voice**: five people in one room, three in the café and two from Zrzur,
   each heard on their own, with no echo back to where they came from.
 
@@ -270,6 +277,10 @@ first time. On a fresh Windows 11 with **Smart App Control** on, unsigned
 setups are blocked; until the setups are signed, use a PC where Smart App
 Control is off.
 
+On a Mac the app is not signed with an Apple Developer ID yet: the first time,
+macOS refuses to open it. Go to System Settings → *Privacy & Security* and
+choose *Open Anyway*. Check the Mac files with `SHA256SUMS-macos.txt`.
+
 ## Build
 
 ```sh
@@ -293,6 +304,9 @@ end against a running box (two bots, a tone, PASS or FAIL).
 - **Linux** (`.deb` and `.tar.gz`, built in Ubuntu 22.04):
   `docker run --rm -v <repo>:/src:ro -v <cache>:/cache ubuntu:22.04 sh /src/packaging/linux/build.sh`.
   Test: `packaging/linux/test/run.sh` (systemd containers, `check.sh`).
+- **macOS** (the app, `.dmg`), on a Mac with Rust and Xcode's command line
+  tools: `sh packaging/macos/build.sh aarch64-apple-darwin` (or
+  `x86_64-apple-darwin`). CI builds both: `.github/workflows/macos.yml`.
 
 The screenshots in this README are real, taken from Zrzur Café on Windows 11
 with test accounts and test players. `ZRZUR_CAFE_DEMO=<name>:<pin>:<screen>`
@@ -327,7 +341,8 @@ signs the player in to a running box and opens one screen (`chat:<room>`,
 
 - **التثبيت**: الخادم على جهاز واحد في المقهى (ملف تثبيت لـ Windows يعمل كخدمة تبدأ
   مع الجهاز، أو حزمة Linux للسيرفرات بلا شاشة)، والتطبيق على كل جهاز ألعاب (ويمكن
-  تثبيته على كل الأجهزة دفعة واحدة: ‎`/S /BOX=<عنوان الخادم>`).
+  تثبيته على كل الأجهزة دفعة واحدة: ‎`/S /BOX=<عنوان الخادم>`). وللاعبين على Mac
+  ملف ‎`.dmg` لأجهزة Apple silicon وIntel.
 - **الصندوق** (الخادم): الحسابات والغرف والدردشة وخادم الصوت، ولوحة صاحب المقهى على
   `http://127.0.0.1:47802`، ومن هاتفه أو أي جهاز آخر بكلمة مرور إذا فتحها لذلك.
 - **برنامج اللاعب** على كل جهاز ألعاب: يجد الصندوق وحده، تدخل باسمك ورمز من 4 إلى 8
