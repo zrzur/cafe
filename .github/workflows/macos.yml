@@ -7,7 +7,7 @@ name: macOS
 # A tag v1.2.3: the files are added to that release.
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/macos"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
