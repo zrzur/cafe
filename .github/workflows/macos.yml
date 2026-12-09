@@ -70,20 +70,14 @@ jobs:
           app=$(mktemp -d)
           hdiutil attach -nobrowse -mountpoint "$app" target/macos/*.dmg
           exe="$app/Zrzur Café.app/Contents/MacOS/zrzur-cafe"
-          # each screen with the default renderer and with the software one
-          for r in default software; do
-            for s in "chat:1" "settings:0" "new-room"; do
-              if [ $r = software ]; then export SLINT_BACKEND=winit-software; else unset SLINT_BACKEND; fi
-              ZRZUR_CAFE_DEMO="Tester Mac:1357:$s" "$exe" --box 127.0.0.1 --multi --lang en --pc MAC-01 &
-              pid=$!
-              sleep 15
-              kill -0 $pid && echo "the player is running ($r, $s)"
-              screencapture -x "shots/player-mac-$r-${s%%:*}.png" || true
-              sleep 5
-              screencapture -x "shots/player-mac-$r-${s%%:*}-later.png" || true
-              kill $pid || true
-              sleep 2
-            done
+          for s in "chat:1" "settings:0" "new-room"; do
+            ZRZUR_CAFE_DEMO="Tester Mac:1357:$s" "$exe" --box 127.0.0.1 --multi --lang en --pc MAC-01 &
+            pid=$!
+            sleep 15
+            kill -0 $pid && echo "the player is running ($s)"
+            screencapture -x "shots/player-mac-${s%%:*}.png" || true
+            kill $pid || true
+            sleep 2
           done
           hdiutil detach "$app" || true
           kill $box || true

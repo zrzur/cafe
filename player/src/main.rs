@@ -1280,8 +1280,13 @@ impl View {
 /// system's shadow and round corners (our strip has the buttons). macOS: the
 /// title bar is see-through and its three buttons sit on our strip.
 fn select_backend() -> Result<(), slint::PlatformError> {
-    slint::BackendSelector::new()
-        .backend_name("winit".into())
+    let selector = slint::BackendSelector::new().backend_name("winit".into());
+    // macOS: the software renderer. The OpenGL one showed stale or garbled
+    // frames when a dialog opened (seen on the Apple silicon test Macs);
+    // SLINT_BACKEND still picks another.
+    #[cfg(target_os = "macos")]
+    let selector = if std::env::var_os("SLINT_BACKEND").is_none() { selector.renderer_name("software".into()) } else { selector };
+    selector
         .with_winit_window_attributes_hook(|attrs| {
             use slint::winit_030::winit::window::Theme;
             let attrs = attrs.with_theme(Some(Theme::Dark));
