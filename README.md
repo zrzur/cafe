@@ -277,6 +277,19 @@ first time. On a fresh Windows 11 with **Smart App Control** on, unsigned
 setups are blocked; until the setups are signed, use a PC where Smart App
 Control is off.
 
+## What is where
+
+| Folder or file | What it is |
+| --- | --- |
+| [`box/`](./box) | The café server and the owner panel |
+| [`player/`](./player) | The app on each gaming PC |
+| [`crates/`](./crates) | What both share, keys that work in other apps, and noise suppression |
+| [`packaging/`](./packaging) | Installers for Windows and Linux, and their tests |
+| [`docs/`](./docs) | The pictures in this README |
+| [`Cargo.toml`](./Cargo.toml), [`Cargo.lock`](./Cargo.lock), [`.cargo/`](./.cargo) | Settings of the Rust build |
+| [`CHANGELOG.md`](./CHANGELOG.md) | What changed in every version |
+| [`LICENSE`](./LICENSE), [`NOTICE`](./NOTICE) | The licence, and where the code comes from |
+
 ## Build
 
 ```sh

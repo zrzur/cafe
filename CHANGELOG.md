@@ -2,6 +2,12 @@
 
 Every version of Zrzur Café, newest first. The files of each version are on its [release page](https://github.com/zrzur/cafe/releases).
 
+## [Unreleased]
+
+### Changed
+
+- The README says what each folder is.
+
 ## [0.1.0] - 2026-12-08
 
 The first release of Zrzur Café: voice and chat for a whole gaming café, on the café's own network, with no internet needed.
